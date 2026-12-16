@@ -1,7 +1,25 @@
-<vector xmlns:aapt="http://schemas.android.com/aapt" xmlns:android="http://schemas.android.com/apk/res/android" android:height="320dp" android:viewportHeight="32" android:viewportWidth="32" android:width="320dp">
-      
-    <path android:fillColor="#ffffff" android:pathData="M16,0L16,0A16,16 0,0 1,32 16L32,16A16,16 0,0 1,16 32L16,32A16,16 0,0 1,0 16L0,16A16,16 0,0 1,16 0z" android:strokeColor="#00000000" android:strokeWidth="1"/>
-      
-    <path android:fillColor="#1a1a1a" android:pathData="m23.89,10.135 l-1.807,1.795c-0.318,0.285 -0.472,0.744 -0.293,1.131 1.204,2.518 0.747,5.52 -1.228,7.494 -1.976,1.973 -4.981,2.429 -7.502,1.226 -0.371,-0.166 -0.807,-0.025 -1.093,0.265l-1.836,1.833c-0.216,0.211 -0.322,0.51 -0.288,0.809 0.034,0.3 0.206,0.567 0.463,0.723 4.326,2.618 9.882,1.951 13.463,-1.618 3.581,-3.568 4.264,-9.115 1.655,-13.443 -0.15,-0.263 -0.414,-0.442 -0.714,-0.484 -0.3,-0.043 -0.603,0.058 -0.819,0.269zM8.265,8.184c-3.599,3.554 -4.304,9.103 -1.709,13.441 0.15,0.264 0.413,0.443 0.714,0.485 0.3,0.042 0.603,-0.058 0.82,-0.27l1.797,-1.785c0.325,-0.285 0.484,-0.749 0.303,-1.141 -1.204,-2.518 -0.748,-5.52 1.228,-7.493 1.975,-1.973 4.981,-2.429 7.502,-1.227 0.367,0.165 0.797,0.028 1.084,-0.254l1.846,-1.844c0.216,-0.211 0.322,-0.509 0.288,-0.809 -0.035,-0.299 -0.206,-0.566 -0.463,-0.723 -4.334,-2.596 -9.881,-1.908 -13.448,1.668z" android:strokeWidth="0.987992"/>
-    
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MacPool Remote: overlay button shown while the screen is shared. Same layout as upstream's
+     (white disc, mark in the middle); the mark is the 48-unit MacPool mark from
+     assets/gen_assets.py (SQUARE_48 / DOT_48), scaled to 0.6 about the centre. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="320dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M24,0A24,24 0,0 1,48 24A24,24 0,0 1,24 48A24,24 0,0 1,0 24A24,24 0,0 1,24 0Z" />
+    <group
+        android:pivotX="24"
+        android:pivotY="24"
+        android:scaleX="0.6"
+        android:scaleY="0.6">
+        <path
+            android:fillColor="#3D4FD6"
+            android:pathData="M45 24C45 25.83 45 27.66 44.99 29.63C44.98 31.59 44.99 33.71 44.74 35.97C44.49 38.24 43.88 40.69 42.28 42.28C40.69 43.88 38.24 44.49 35.97 44.74C33.71 44.99 31.59 44.98 29.63 44.99C27.66 45 25.83 45 24 45C22.17 45 20.34 45 18.37 44.99C16.41 44.98 14.29 44.99 12.03 44.74C9.76 44.49 7.31 43.88 5.72 42.28C4.12 40.69 3.51 38.24 3.26 35.97C3.01 33.71 3.02 31.59 3.01 29.63C3 27.66 3 25.83 3 24C3 22.17 3 20.34 3.01 18.37C3.02 16.41 3.01 14.29 3.26 12.03C3.51 9.76 4.12 7.31 5.72 5.72C7.31 4.12 9.76 3.51 12.03 3.26C14.29 3.01 16.41 3.02 18.37 3.01C20.34 3 22.17 3 24 3C25.83 3 27.66 3 29.63 3.01C31.59 3.02 33.71 3.01 35.97 3.26C38.24 3.51 40.69 4.12 42.28 5.72C43.88 7.31 44.49 9.76 44.74 12.03C44.99 14.29 44.98 16.41 44.99 18.37C45 20.34 45 22.17 45 24Z" />
+        <path
+            android:fillColor="#ffffff"
+            android:pathData="M37.5,33.0a4.5,4.5 0,1 0,-9.0,0a4.5,4.5 0,1 0,9.0,0Z" />
+    </group>
 </vector>
