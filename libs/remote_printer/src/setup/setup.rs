@@ -1,5 +1,5 @@
 use super::{
-    driver::{get_installed_driver_version, install_driver, uninstall_driver},
+    driver::{get_installed_driver_version, install_driver},
     port::{check_add_local_port, check_delete_local_port},
     printer::{add_printer, delete_printer},
 };
@@ -63,8 +63,9 @@ pub fn install_update_printer(app_name: &str) -> ResultType<()> {
     let should_install_driver = match get_installed_driver_version(&rd_printer_driver_name)? {
         Some(_version) => {
             delete_printer(&rd_printer_name)?;
-            allow_err!(uninstall_driver(&rd_printer_driver_name));
-            true
+            // MacPool Remote: the driver is shared with RustDesk (same name); reuse the
+            // installed one instead of removing it from under the other product.
+            false
         }
         None => true,
     };
@@ -89,6 +90,7 @@ pub fn uninstall_printer(app_name: &str) {
     let _lock = SETUP_MTX.lock().unwrap();
 
     allow_err!(delete_printer(&rd_printer_name));
-    allow_err!(uninstall_driver(&rd_printer_driver_name));
+    // MacPool Remote: leave the shared driver installed (RustDesk may use it).
+    let _ = &rd_printer_driver_name;
     allow_err!(check_delete_local_port(&rd_printer_port));
 }

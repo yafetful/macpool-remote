@@ -4,7 +4,9 @@ project(rustdesk LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "rustdesk")
+# MacPool Remote: the exe is named after APP_NAME (portable extraction dir, MSI, process
+# matching all derive from it).
+set(BINARY_NAME "MacPoolRemote")
 
 # Explicitly opt into modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

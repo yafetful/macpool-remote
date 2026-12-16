@@ -1210,6 +1210,7 @@ void showAbout(OverlayDialogManager dialogManager) {
       title: Text(translate('About RustDesk')),
       content: Wrap(direction: Axis.vertical, spacing: 12, children: [
         Text('Version: $version'),
+        Text('MacPool Remote is based on RustDesk (AGPL-3.0), https://github.com/rustdesk/rustdesk'),
         InkWell(
             onTap: () async {
               const url = 'https://rustdesk.com/';

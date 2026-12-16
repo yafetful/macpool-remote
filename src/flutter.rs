@@ -226,7 +226,9 @@ pub unsafe extern "C" fn free_c_args(ptr: *mut *mut c_char, len: c_int) {
 #[cfg(windows)]
 #[no_mangle]
 pub unsafe extern "C" fn get_rustdesk_app_name(buffer: *mut u16, length: i32) -> i32 {
-    let name = crate::platform::wide_string(&crate::get_app_name());
+    // MacPool Remote: the runner uses this as the main window title and to find a running
+    // instance; Flutter sets the title to the display name (kAppDisplayName), so match it.
+    let name = crate::platform::wide_string(hbb_common::config::APP_DISPLAY_NAME);
     if length > name.len() as i32 {
         std::ptr::copy_nonoverlapping(name.as_ptr(), buffer, name.len());
         return 0;

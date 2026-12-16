@@ -2693,6 +2693,10 @@ class _AboutState extends State<_About> {
                             style: const TextStyle(color: Colors.white),
                           ),
                           Text(
+                            'MacPool Remote is based on RustDesk (AGPL-3.0), https://github.com/rustdesk/rustdesk',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          Text(
                             translate('Slogan_tip'),
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
