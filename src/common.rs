@@ -1186,6 +1186,11 @@ fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
 // Because the url is always `https://api.rustdesk.com/version/latest`.
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+    // MacPool Remote: updates never come from api.rustdesk.com / GitHub releases.
+    if true {
+        log::info!("software update check is disabled in this build");
+        return Ok(());
+    }
     let (request, url) =
         hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
     let proxy_conf = Config::get_socks();
@@ -1253,6 +1258,13 @@ pub fn get_full_name() -> String {
         hbb_common::config::ORG.read().unwrap(),
         hbb_common::config::APP_NAME.read().unwrap(),
     )
+}
+
+/// Name of the app bundle directory, /Applications/<name>.app. MacPool Remote: the bundle
+/// carries the display name (with its space); the executable inside keeps APP_NAME.
+#[cfg(target_os = "macos")]
+pub fn get_app_bundle_name() -> String {
+    hbb_common::config::APP_DISPLAY_NAME.to_owned()
 }
 
 pub fn is_setup(name: &str) -> bool {

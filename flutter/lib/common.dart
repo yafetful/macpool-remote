@@ -3062,8 +3062,12 @@ int versionCmp(String v1, String v2) {
   return bind.versionToNumber(v: v1) - bind.versionToNumber(v: v2);
 }
 
+// MacPool Remote: user-visible product name (bind.mainGetAppNameSync() is the internal,
+// space-free name used for paths and printer names).
+const String kAppDisplayName = 'MacPool Remote';
+
 String getWindowName({WindowType? overrideType}) {
-  final name = bind.mainGetAppNameSync();
+  final name = kAppDisplayName;
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;

@@ -642,7 +642,7 @@ pub(crate) fn authorize_user_server_process(
     };
     let expected_path = PathBuf::from(format!(
         "/Applications/{}.app/Contents/MacOS/{}",
-        crate::get_app_name(),
+        crate::get_app_bundle_name(),
         crate::get_app_name()
     ));
     let Ok(expected_path) = fs::canonicalize(expected_path) else {
