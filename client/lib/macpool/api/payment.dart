@@ -170,6 +170,8 @@ class CreatedPayment {
     required this.amountCents,
     required this.currency,
     required this.method,
+    this.chargeAmountCents,
+    this.chargeCurrency,
     required this.url,
   });
 
@@ -178,6 +180,12 @@ class CreatedPayment {
   final int amountCents;
   final String currency;
   final PaymentMethod method;
+
+  /// With Alipay: the amount actually charged, the same values as
+  /// [Payment.chargeAmountCents] and [Payment.chargeCurrency]. Otherwise
+  /// null.
+  final int? chargeAmountCents;
+  final String? chargeCurrency;
 
   /// Nullable, as [Payment.url] is null outside the pending state.
   final String? url;
@@ -190,6 +198,8 @@ class CreatedPayment {
       amountCents: reqInt(json, 'amount_cents'),
       currency: reqString(json, 'currency'),
       method: PaymentMethod.fromWire(json['method']),
+      chargeAmountCents: optInt(json, 'charge_amount_cents'),
+      chargeCurrency: optString(json, 'charge_currency'),
       url: optString(json, 'url'),
     );
   }

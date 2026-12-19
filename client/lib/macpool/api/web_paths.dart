@@ -43,6 +43,12 @@ abstract final class WebPaths {
   static const faq = '/faq';
   static const download = '/remote';
 
+  static const _public = {terms, privacy, help, faq, download};
+
+  /// Whether [path] is one of the pages that need no sign-in. Open those
+  /// with [publicPageUrl]; no web link is needed.
+  static bool isPublicPage(String path) => _public.contains(path);
+
   /// Whether [path] is acceptable to `web-link`: starts with `/`, is not
   /// protocol-relative and is not under `/api/`. The portal checks this
   /// too (422 `invalid_path`); this only catches mistakes early.

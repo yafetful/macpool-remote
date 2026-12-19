@@ -40,6 +40,28 @@ So far it holds three layers, with no calls into the RustDesk bridge yet:
    last good list is shown, stale, at the next start. Each order comes with the API layer's
    `MachineView`. `setAcceleration()` switches acceleration and polls the order every 5 seconds
    until `rd_hub.settled`, for at most 10 minutes, with typed errors for the documented codes.
+5. `TrafficPurchaseController`: buying traffic packs, as a separate object that reads the machine
+   list and the payment options from `MachinesController` and asks it to refresh. `offerFor()`
+   gives an order's packs, the payment methods, the estimated Alipay amount (marked as an
+   estimate) or why nothing can be bought (`PackOfferBlock`). `buy()` creates the payment, opens
+   its checkout page (with "could not open the browser" and the URL to copy), then reads the
+   payment every 5 seconds for at most 10 minutes and afterwards only with each list read.
+   Buying again for the same order replaces the unpaid payment; only the new one is followed
+   (the earlier one is read once first, so a payment that went through meanwhile is not paid
+   twice). On confirmation the list is read again. `resume()` follows an order's unpaid
+   `pending_payment` again without creating a new one; `cancel()` only stops waiting locally
+   (the portal has no call to cancel a payment). Failed reads never end a wait. Amounts stay
+   integer minor units with their currency.
+6. `NotificationsController`: the notification list, read when the panel opens (`load()`) and
+   when the unread count of the account summary changes (which `MachinesController` already
+   reads every 60 seconds; there is no poll of its own). Kinds the client shows natively are
+   typed; any other kind is "view it on the web". Mark one or all read is optimistic and undone
+   when the call fails; a failed load keeps the list, stale. Cleared on sign-out.
+7. `PortalLinks`: opens portal pages on a click through a one-time signed-in link, requested at
+   that moment and never cached, stored or written out. Pages that need no sign-in open
+   directly. Failures are typed (offline, rejected, signed out, browser not opened); when no
+   link can be had, `openWithoutSignIn()` opens the plain page and the portal asks the customer
+   to sign in there.
 
 ## UI layer
 

@@ -198,6 +198,46 @@ void main() {
       expect(p.chargeAmountCents, 4200);
       expect(p.url, isNull);
     });
+
+    test('created payment carries the exact Alipay charge', () {
+      final created = TrafficPurchase.fromJson({
+        'order_id': 'MP-TEST-0001',
+        'payment': {
+          'id': 'pay-test-1',
+          'state': 'pending',
+          'amount_cents': 590,
+          'currency': 'USD',
+          'method': 'alipay',
+          'charge_amount_cents': 4248,
+          'charge_currency': 'CNY',
+          'url': 'https://checkout.example.com/test',
+        },
+      }).payment;
+      expect(created.chargeAmountCents, 4248);
+      expect(created.chargeCurrency, 'CNY');
+      final card = CreatedPayment.fromJson({
+        'id': 'pay-test-2',
+        'state': 'pending',
+        'amount_cents': 590,
+        'currency': 'USD',
+        'method': 'card',
+        'charge_amount_cents': null,
+        'charge_currency': null,
+        'url': null,
+      });
+      expect(card.chargeAmountCents, isNull);
+      expect(card.chargeCurrency, isNull);
+      // Answers without the two fields are still read.
+      final bare = CreatedPayment.fromJson({
+        'id': 'pay-test-3',
+        'state': 'pending',
+        'amount_cents': 590,
+        'currency': 'USD',
+        'method': 'card',
+        'url': null,
+      });
+      expect(bare.chargeAmountCents, isNull);
+    });
   });
 
   group('Auth models', () {
@@ -389,6 +429,21 @@ void main() {
     test('public page URL', () {
       expect(publicPageUrl('https://example.com/', WebPaths.terms),
           'https://example.com/terms');
+    });
+
+    test('pages that need no sign-in', () {
+      for (final p in [
+        WebPaths.terms,
+        WebPaths.privacy,
+        WebPaths.help,
+        WebPaths.faq,
+        WebPaths.download,
+      ]) {
+        expect(WebPaths.isPublicPage(p), isTrue, reason: p);
+      }
+      expect(WebPaths.isPublicPage(WebPaths.notifications), isFalse);
+      expect(WebPaths.isPublicPage(WebPaths.order('MP-TEST-0001')), isFalse);
+      expect(WebPaths.isPublicPage('/terms#x'), isFalse);
     });
   });
 }

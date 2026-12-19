@@ -191,6 +191,9 @@ class Harness {
   late final MacPoolApi api;
   late final SessionController session;
   MachinesController? _machines;
+  TrafficPurchaseController? _purchases;
+  NotificationsController? _notifications;
+  PortalLinks? _links;
 
   final pkce = Pkce.fromVerifier('v' * 64);
   final opened = <Uri>[];
@@ -205,6 +208,25 @@ class Harness {
           storage: storage,
           active: active,
           now: now);
+
+  Future<bool> _open(Uri u) async {
+    opened.add(u);
+    return openResult;
+  }
+
+  TrafficPurchaseController purchases() =>
+      _purchases ??= TrafficPurchaseController(
+          api: api,
+          session: session,
+          machines: machines(),
+          openUrl: _open,
+          now: now);
+
+  NotificationsController notifications() => _notifications ??=
+      NotificationsController(api: api, session: session, now: now);
+
+  PortalLinks links() =>
+      _links ??= PortalLinks(api: api, session: session, openUrl: _open);
 
   void flush() => async.flushMicrotasks();
 
@@ -231,6 +253,9 @@ class Harness {
   Future<void> storeToken() => secrets.write(StorageKeys.token, 'fake-token');
 
   void dispose() {
+    _purchases?.dispose();
+    _notifications?.dispose();
+    _links?.dispose();
     _machines?.dispose();
     session.dispose();
   }
