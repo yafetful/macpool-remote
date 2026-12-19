@@ -6,7 +6,9 @@ Usage:  python3 rebrand.py TREE PLATFORM        PLATFORM = macos | windows | and
 
 Python 3 standard library only; runs on macOS, Windows and Linux.
 
-What it does: the common changes below plus the platform module rebrand_<PLATFORM>.py. Every edit
+What it does: the common changes below plus the platform module rebrand_<PLATFORM>.py, and for
+macos and windows the 2.0 client module rebrand_client.py (copies the Dart overlay client/lib/macpool
+into the tree and mounts it; see client/INTEGRATION.md). Every edit
 is an exact-text replacement or insertion against the upstream 1.5.5 sources; an edit that is
 already in place is skipped, and an anchor that is neither in its original nor in its patched form
 stops the run with an error (nothing is ever skipped silently). Asset files are copied over the
@@ -46,6 +48,10 @@ RS_PUB_KEY = "bEkLufJwkSwz95aESiiw5Fw+iosGCp83HpejuO7GZno="
 UPSTREAM_NOTE = f"{DISPLAY_NAME} is based on RustDesk (AGPL-3.0), https://github.com/rustdesk/rustdesk"
 
 UPSTREAM_TAG = "1.5.5"
+
+# Platforms that get the MacPool Remote 2.0 client (rebrand_client.py: the MacPool home in the main
+# window, outgoing only). Android keeps the 1.5.5 rebrand only.
+CLIENT_PLATFORMS = ("macos", "windows")
 
 
 class RebrandError(Exception):
@@ -130,6 +136,24 @@ class Context:
     def insert_before(self, rel, anchor, text_to_insert, what=None):
         """Insert `text_to_insert` right before the single occurrence of `anchor`."""
         self.replace(rel, anchor, text_to_insert + anchor, 1, what or f"insert before {anchor[:60]!r}")
+
+    def copy_tree(self, repo_rel, tree_rel):
+        """Copy every file under <this repository>/<repo_rel> to <tree>/<tree_rel>, keeping the
+        layout (the Dart overlay). Files only in the target are left alone; on a clean checkout
+        there are none."""
+        src_root = HERE.parent / repo_rel
+        if not src_root.is_dir():
+            raise RebrandError(f"overlay missing: {src_root}")
+        for src in sorted(p for p in src_root.rglob("*") if p.is_file()):
+            if "__pycache__" in src.parts:
+                continue
+            rel = src.relative_to(src_root).as_posix()
+            dst = self.tree / tree_rel / rel
+            same = dst.is_file() and dst.read_bytes() == src.read_bytes()
+            if not same and not self.check_only:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
+            self._done(f"{tree_rel}/{rel}", f"copy {repo_rel}/{rel}", not same)
 
     def require(self, rel, text, what=None):
         """Fail unless `text` is present (a guard for assumptions other edits rely on)."""
@@ -300,6 +324,9 @@ def main(argv):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     tree, platform = args
+    if platform == "client":
+        print("error: 'client' is not a platform (it is applied with macos and windows)", file=sys.stderr)
+        return 2
     ctx = Context(tree, check_only)
     if not (ctx.tree / "libs/hbb_common/src/config.rs").is_file():
         print(f"error: {ctx.tree} is not a RustDesk tree with submodules", file=sys.stderr)
@@ -308,6 +335,8 @@ def main(argv):
         mod = load_platform(platform)
         apply_common(ctx)
         mod.apply(ctx)
+        if platform in CLIENT_PLATFORMS:
+            load_platform("client").apply(ctx)
     except RebrandError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

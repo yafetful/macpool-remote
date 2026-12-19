@@ -8,6 +8,12 @@
 # flutter/). Its packages must already be fetched: this script runs Flutter
 # with --no-pub and never touches the network. Set SKIP_ANALYZE=1 to skip
 # `flutter analyze`.
+#
+# The host glue (lib/macpool/host) imports the RustDesk app, which needs the
+# generated Flutter/Rust bridge (flutter/lib/generated_bridge.dart). When the
+# tree has none, the host files that import the app are left out of the
+# analysis (and said so); everything else, and all tests, still run. The
+# tests never import those files.
 set -euo pipefail
 
 if [[ -z "${RUSTDESK_SRC:-}" ]]; then
@@ -43,6 +49,21 @@ cp -R "$overlay/test/macpool" "$test_dst"
 
 cd "$flutter_dir"
 if [[ "${SKIP_ANALYZE:-0}" != 1 ]]; then
-  flutter analyze --no-pub lib/macpool test/macpool
+  if [[ -f lib/generated_bridge.dart ]]; then
+    flutter analyze --no-pub lib/macpool test/macpool
+  else
+    # Keep in step with test/macpool/host/boundary_test.dart.
+    app_coupled=(host_app.dart host_home.dart rustdesk_bridge.dart title_bar.dart)
+    targets=(lib/macpool/api lib/macpool/state lib/macpool/ui test/macpool)
+    for f in lib/macpool/host/*.dart; do
+      skip=0
+      for a in "${app_coupled[@]}"; do
+        [[ "$(basename "$f")" == "$a" ]] && skip=1
+      done
+      [[ $skip == 0 ]] && targets+=("$f")
+    done
+    echo "no lib/generated_bridge.dart: not analysing ${app_coupled[*]} (lib/macpool/host)" >&2
+    flutter analyze --no-pub "${targets[@]}"
+  fi
 fi
 flutter test --no-pub test/macpool "$@"

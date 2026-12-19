@@ -17,6 +17,9 @@ error. `src/flutter_ffi.rs` is not touched, so the generated bridge is the same 
 - `rebrand.py`: entry point and the changes common to all platforms.
 - `rebrand_macos.py`, `rebrand_windows.py`, `rebrand_android.py`: the per-platform parts. Their
   header comments list the decisions, what was left as upstream on purpose, and what is still open.
+- `rebrand_client.py`: MacPool Remote 2.0, applied after the platform part for `macos` and
+  `windows` only. It copies the Dart overlay (`client/lib/macpool`) into the tree and mounts it in
+  the desktop app; see "2.0 client" below.
 - `assets/`: the icons and logos that replace upstream's, and `assets/gen_assets.py`, which
   generates them from the MacPool mark (needs `rsvg-convert` and Pillow; the outputs are
   committed, so the rebrand itself needs neither).
@@ -55,12 +58,28 @@ error. `src/flutter_ffi.rs` is not touched, so the generated bridge is the same 
    privacy links, and the "Powered by RustDesk" note on the home page stay.
 4. The TOTP issuer name for two-factor authentication becomes "MacPool Remote".
 
+### 2.0 client (macOS and Windows)
+
+Details, the reasons and what is verified: [client/INTEGRATION.md](../client/INTEGRATION.md).
+
+1. The main window's home tab shows the MacPool home instead of RustDesk's home page; upstream's
+   tab bar is hidden while it is the only tab (the home draws its own title bar). Session windows
+   are unchanged.
+2. `macpoolremote://` links go to the MacPool home first; RustDesk's own link actions are not
+   offered.
+3. Built-in "outgoing only" settings in `libs/hbb_common/src/config.rs` (controller only, no
+   RustDesk account or address book, no server fields, no "Switch sides", no API server).
+   `hbb_common` compiles with it; the app has not been built with it yet.
+4. Two debug prints no longer print a session window's arguments (they carry the password).
+5. The Flutter app version (bundle and file version) is 2.0.0; `Cargo.toml` keeps 1.5.5, which is
+   what peers see.
+
 ## Upstream addresses still in the program
 
 | Address | When it is contacted |
 |---|---|
 | `api.rustdesk.com/version/latest` | Never: the string is still in the binary, the update check is disabled |
-| `admin.rustdesk.com` | Only if the user signs in to an account or uses the address book without setting an API server |
+| `admin.rustdesk.com` | 1.5.5 builds: only if the user signs in to an account or uses the address book without setting an API server. 2.0 client: never (no account, no address book, empty API server; not yet verified in a build) |
 | Public STUN servers (Cloudflare, Google, antisip, Nextcloud) | NAT test at start-up and on network changes, as upstream |
 | `rustdesk.com` pages | Only when the user clicks a link (About, help, privacy) |
 | `rs-ny.rustdesk.com` and upstream's key | Replaced; not in the binary |

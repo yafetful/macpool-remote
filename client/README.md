@@ -4,7 +4,8 @@ Dart code that turns the RustDesk Flutter app into a client for MacPool accounts
 it lists the customer's rented Macs and connects with one click. This directory is an overlay on
 the RustDesk 1.5.5 tree, not a standalone package.
 
-So far it holds three layers, with no calls into the RustDesk bridge yet:
+It holds three layers that import nothing from the RustDesk app, and the host glue that mounts
+them in it:
 
 1. The API layer, `lib/macpool/api/`: models, an HTTP client and error mapping for the MacPool
    portal's public client API, plus a few pure helpers (PKCE, version comparison, what the client
@@ -13,8 +14,11 @@ So far it holds three layers, with no calls into the RustDesk bridge yet:
 2. The state layer, `lib/macpool/state/`, between the API layer and the UI (see below).
 3. The UI, `lib/macpool/ui/`: theme, strings, the sign-in screens, the machine list, a
    machine's detail page, the acceleration confirmation, buying traffic and waiting for the
-   payment, notifications, settings and about, as plain widgets that are not yet mounted in the
-   RustDesk window (see below).
+   payment, notifications, settings and about, as plain widgets (see below).
+4. The host glue, `lib/macpool/host/`: builds the controllers and storage for the app and connects
+   `MacPoolRemoteHome` to RustDesk (session start, links, window, settings). The only part that
+   imports RustDesk code. How it is mounted, requirement by requirement, with what has and has not
+   been verified: [INTEGRATION.md](INTEGRATION.md).
 
 ## State layer
 
@@ -150,24 +154,49 @@ RUSTDESK_SRC=<rustdesk> client/tool/run_tests.sh --name '^screenshots'
 
 The same settings can be passed as `--dart-define`s instead of environment variables.
 
+## Host glue
+
+`MacPoolHostHome` (`host_home.dart`) is the home tab of RustDesk's main window; the rebrand tool
+(`rebrand/rebrand_client.py`, applied for macOS and Windows) puts it there and makes the other
+edits to RustDesk's files. Of the host files only `host_app.dart` (through `rustdesk_bridge.dart`),
+`host_home.dart`, `rustdesk_bridge.dart` and `title_bar.dart` import the app;
+`test/macpool/host/boundary_test.dart` checks that nothing else does.
+
+1. `app_info.dart`: the app's own version (`2.0.0`, separate from RustDesk's), the URL scheme, the
+   platform, system, architecture and device name for the portal.
+2. `links.dart`: `macpoolremote://signed-in` and `macpoolremote://paid`, taken before RustDesk's
+   link handling; other links with the scheme are refused.
+3. `connect_request.dart` and `rustdesk_bridge.dart`: "Connect" opens RustDesk's session window
+   with the account's password as a shared password, which RustDesk does not store.
+4. `foreground.dart`: the main window's focus, minimise and close as the machine list's active
+   flag.
+5. `file_stores.dart`, `macos_keychain.dart`, `windows_dpapi.dart`: the storage: login keychain
+   (macOS) and DPAPI-encrypted files (Windows) for secrets, a JSON file for the cache. No new
+   package: `dart:ffi` with the `ffi` and `win32` packages the app already depends on.
+6. `title_bar.dart`: the window's drag area and (Windows) window buttons over the home.
+7. `host_app.dart`, `host_home.dart`: the process-wide state and the widget.
+
 ## Layout
 
 | Path | Copied to (in the RustDesk tree) |
 |---|---|
-| `lib/macpool/` | `flutter/lib/macpool/` |
+| `lib/macpool/` | `flutter/lib/macpool/` (the rebrand tool copies it for macOS and Windows) |
 | `test/macpool/` | `flutter/test/macpool/` |
 | `tool/run_tests.sh` | not copied |
 
 Files import each other as `package:flutter_hbb/macpool/...` (the RustDesk app's package name)
 and use only packages the RustDesk tree already resolves: `http`, `crypto` for SHA-256, and
-Flutter itself (`foundation` for `ChangeNotifier`, `widgets` and `material` for the UI). `crypto` is currently only a transitive
+Flutter itself (`foundation` for `ChangeNotifier`, `widgets` and `material` for the UI); the host
+glue also `ffi`, `win32`, `path`, `path_provider`, `url_launcher`, `window_manager`,
+`window_size` and `get`, all direct dependencies of the app. `crypto` is currently only a transitive
 dependency of the tree; it has to be added to `flutter/pubspec.yaml` before this code is built
 into the app (until then `pkce.dart` silences the `depend_on_referenced_packages` lint). The same
 goes for `fake_async` in the tests, which comes with `flutter_test`.
 
 ## Applying the overlay
 
-Copy the two directories into a RustDesk source tree:
+For a build, `python3 rebrand/rebrand.py <rustdesk> macos` (or `windows`) copies `lib/macpool`
+and mounts it. To look at the code in a tree by hand, copy the two directories:
 
 ```bash
 cp -R client/lib/macpool  <rustdesk>/flutter/lib/macpool
@@ -188,4 +217,7 @@ packages already fetched. The script copies the overlay in, runs
 `flutter analyze --no-pub lib/macpool test/macpool` and `flutter test --no-pub test/macpool`, and
 removes the copies afterwards, also when a step fails. Extra arguments go to `flutter test`;
 `SKIP_ANALYZE=1` skips the analyzer. It refuses to run if `flutter/lib/macpool` or
-`flutter/test/macpool` already exists in the tree.
+`flutter/test/macpool` already exists in the tree (so not on a tree the 2.0 rebrand has been
+applied to, which contains the overlay). The host files that import the app need the generated
+bridge (`flutter/lib/generated_bridge.dart`); without it they are left out of the analysis, with
+a notice. The tests never import them.

@@ -1,0 +1,186 @@
+// Builds the MacPool state for the RustDesk app: the API client, storage
+// and controllers, once per process, plus what happens on a link, a
+// "Connect" click or a change of the foreground state. Imports RustDesk code
+// only through rustdesk_bridge.dart.
+
+import 'dart:async';
+import 'dart:ffi' show Abi;
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_hbb/macpool/api/api.dart';
+import 'package:flutter_hbb/macpool/state/state.dart';
+import 'package:flutter_hbb/macpool/ui/ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'app_info.dart';
+import 'connect_request.dart';
+import 'file_stores.dart';
+import 'links.dart';
+import 'macos_keychain.dart';
+import 'rustdesk_bridge.dart';
+import 'windows_dpapi.dart';
+
+/// The directory for MacPool's own files: `<app support>/macpool`
+/// (macOS: ~/Library/Application Support/io.macpool.remote/macpool;
+/// Windows: %APPDATA%\MacPool\MacPool Remote\macpool, from the exe's
+/// company and product names).
+Future<Directory> _macPoolDirectory() async =>
+    Directory(p.join((await getApplicationSupportDirectory()).path, 'macpool'));
+
+/// The secret store of this platform: the login keychain on macOS, DPAPI
+/// files on Windows. Elsewhere (not a target of MacPool Remote) memory only.
+SecretStore platformSecretStore() {
+  if (Platform.isMacOS) return KeychainSecretStore();
+  if (Platform.isWindows) {
+    return EncryptedFileSecretStore(
+      () async => Directory(p.join((await _macPoolDirectory()).path, 'secrets')),
+      const DpapiCipher(),
+    );
+  }
+  return InMemorySecretStore();
+}
+
+/// The non-secret store: one JSON file.
+CacheStore platformCacheStore() => FileCacheStore(
+    () async => File(p.join((await _macPoolDirectory()).path, 'cache.json')));
+
+/// Opens [url] in the system browser through url_launcher, the launcher the
+/// RustDesk app already uses. False when it could not be opened.
+Future<bool> openInBrowser(Uri url) async {
+  try {
+    return await launchUrl(url, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The MacPool state of this process.
+class MacPoolHost {
+  MacPoolHost._({
+    required this.api,
+    required this.storage,
+    required this.session,
+    required this.machines,
+    required this.purchases,
+    required this.notifications,
+    required this.portalLinks,
+    required this.preferences,
+  });
+
+  factory MacPoolHost._create() {
+    final os = Platform.operatingSystem;
+    final api = MacPoolApi(
+      userAgent: buildUserAgent(
+        version: kMacPoolAppVersion,
+        system: systemNameFor(os),
+        arch: archFor(Abi.current()),
+      ),
+    );
+    final cache = platformCacheStore();
+    final storage =
+        MacPoolStorage(secrets: platformSecretStore(), cache: cache);
+    final session = SessionController(
+      api: api,
+      storage: storage,
+      appVersion: kMacPoolAppVersion,
+      deviceName: deviceNameFromHostname(Platform.localHostname),
+      platform: clientPlatformFor(os),
+      openUrl: openInBrowser,
+    );
+    final machines =
+        MachinesController(api: api, session: session, storage: storage);
+    return MacPoolHost._(
+      api: api,
+      storage: storage,
+      session: session,
+      machines: machines,
+      purchases: TrafficPurchaseController(
+          api: api, session: session, machines: machines, openUrl: openInBrowser),
+      notifications: NotificationsController(api: api, session: session),
+      portalLinks:
+          PortalLinks(api: api, session: session, openUrl: openInBrowser),
+      preferences: MacPoolPreferences(store: cache),
+    );
+  }
+
+  static MacPoolHost? _instance;
+
+  /// The one instance of this process, created on first use. It lives as
+  /// long as the process: the main window is hidden, never destroyed,
+  /// while the app runs.
+  static MacPoolHost get instance => _instance ??= MacPoolHost._create();
+
+  final MacPoolApi api;
+  final MacPoolStorage storage;
+  final SessionController session;
+  final MachinesController machines;
+  final TrafficPurchaseController purchases;
+  final NotificationsController notifications;
+  final PortalLinks portalLinks;
+  final MacPoolPreferences preferences;
+
+  /// The RustDesk version for About; empty until read.
+  final rustDeskVersion = ValueNotifier<String>('');
+
+  bool _started = false;
+
+  /// Restores the session and the preferences, reads the RustDesk version.
+  /// Call once the home is mounted; later calls do nothing.
+  void start() {
+    if (_started) return;
+    _started = true;
+    unawaited(preferences.load());
+    unawaited(session.start());
+    unawaited(() async {
+      try {
+        rustDeskVersion.value = await readRustDeskVersion();
+      } catch (_) {
+        // About then shows no RustDesk version.
+      }
+    }());
+  }
+
+  /// "Connect": opens RustDesk's session window for [order], if MacPool
+  /// Remote may connect to it at all (connectRequestFor). The password is
+  /// not remembered by RustDesk (openRemoteSession).
+  Future<void> connect(Order order) async {
+    final request = connectRequestFor(order);
+    if (request == null) return;
+    await openRemoteSession(request);
+  }
+
+  /// "Rent a Mac" / "Choose a plan".
+  void openPortal() => unawaited(portalLinks.open(WebPaths.newOrder));
+
+  /// A link of this app's scheme (from RustDesk's handleUriLink()).
+  void handleLink(MacPoolLink link) {
+    unawaited(mainWindowToFront());
+    switch (link) {
+      case MacPoolLink.signedIn:
+        unawaited(session.checkNow());
+      case MacPoolLink.paid:
+        recheckPayments();
+      case MacPoolLink.other:
+        break;
+    }
+  }
+
+  /// Reads every payment that is being waited for (or timed out) at once,
+  /// and the machine list.
+  void recheckPayments() {
+    for (final entry in machines.entries) {
+      final id = entry.order.id;
+      final phase = purchases.purchase(id)?.phase;
+      if (phase == PurchasePhase.waiting || phase == PurchasePhase.timedOut) {
+        unawaited(purchases.checkNow(id));
+      }
+    }
+    unawaited(machines.refresh());
+  }
+
+  /// The main window's foreground state (ForegroundTracker).
+  void setForeground(bool active) => machines.setActive(active);
+}
