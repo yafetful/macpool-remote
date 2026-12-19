@@ -1,0 +1,615 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hbb/macpool/api/api.dart';
+import 'package:flutter_hbb/macpool/state/state.dart';
+
+import 'art.dart';
+import 'format.dart';
+import 'icons.dart';
+import 'strings.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+// One machine of the list (design B1). What can be done with the machine
+// comes from the API layer's MachineView only; this file decides how it
+// looks.
+
+typedef OrderCallback = void Function(Order order);
+typedef AccelerationCallback = void Function(Order order, bool on);
+
+/// Expiry within this time: "expiring soon" (the design's state table).
+const kExpiringSoon = Duration(hours: 48);
+
+/// Remaining traffic below this share of the total: "running low".
+const kLowTrafficShare = 0.2;
+
+class MachineCard extends StatelessWidget {
+  const MachineCard({
+    super.key,
+    required this.entry,
+    required this.now,
+    required this.stale,
+    required this.onConnect,
+    required this.onUseOtherTool,
+    required this.onToggleAcceleration,
+    this.progress,
+    this.onDismissProgress,
+    this.primaryConnect = true,
+    this.canBuyTraffic = false,
+    this.onBuyTraffic,
+  });
+
+  final MachineEntry entry;
+  final DateTime now;
+
+  /// The list is not from the last read: actions that need the portal are
+  /// unavailable. Connecting still works on the cached details.
+  final bool stale;
+  final AccelerationProgress? progress;
+  final VoidCallback? onDismissProgress;
+
+  /// Draw "Connect" as the filled button (the first machine that can
+  /// connect); the others use the soft style.
+  final bool primaryConnect;
+
+  /// Payment methods exist for this machine's packs.
+  final bool canBuyTraffic;
+  final OrderCallback onConnect;
+  final OrderCallback onUseOtherTool;
+  final AccelerationCallback onToggleAcceleration;
+
+  /// Buying traffic is not part of this screen; null shows it disabled.
+  final OrderCallback? onBuyTraffic;
+
+  Order get order => entry.order;
+  MachineView get view => entry.view;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final s = context.s;
+    final badge = _badge(s);
+    final usedUp = view.status == MachineStatus.trafficExhausted &&
+        (order.rdHub?.traffic?.totalBytes ?? 0) > 0;
+    final edge = view.status == MachineStatus.onHold || usedUp
+        ? t.danger
+        : badge.$2 == Tone.warning
+            ? t.warning
+            : null;
+    final faded = view.status == MachineStatus.history ||
+        view.status == MachineStatus.onHold;
+
+    final flow = _flow(context);
+    final controls = _controls(context);
+
+    return Semantics(
+      container: true,
+      label: _name(s),
+      child: Container(
+        key: ValueKey('macpool-machine-${order.id}'),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(MacPoolMetrics.radiusLg),
+          border: edge == null ? null : Border.all(color: edge),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _unit(context, badge, faded),
+                const SizedBox(height: 8),
+                _facts(context),
+                if (flow != null) ...[const SizedBox(height: 8), flow],
+              ],
+            ),
+            if (controls != null) ...[const SizedBox(height: 8), controls],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _name(MacPoolStrings s) =>
+      order.planName.pick(zhFirst: s.isZh, fallback: order.plan);
+
+  bool get _expiringSoon {
+    final e = order.expiresAt;
+    return order.state == OrderState.active &&
+        e != null &&
+        e.difference(now) < kExpiringSoon;
+  }
+
+  (String, Tone) _badge(MacPoolStrings s) {
+    switch (view.status) {
+      case MachineStatus.moving:
+        return (s[S.badgeMoving], Tone.info);
+      case MachineStatus.onHold:
+        return (s[S.badgeOnHold], Tone.danger);
+      case MachineStatus.reconfiguring:
+        return order.reinstalling
+            ? (s[S.badgeReinstalling], Tone.info)
+            : (s[S.badgeReconfiguring], Tone.info);
+      case MachineStatus.queued:
+        return (s[S.badgeQueued], Tone.info);
+      case MachineStatus.provisioning:
+        return (s[S.badgeProvisioning], Tone.info);
+      case MachineStatus.unknownState:
+      case MachineStatus.notAMachine:
+        return (s[S.badgeUnknown], Tone.neutral);
+      case MachineStatus.history:
+        return switch (order.state) {
+          OrderState.cancelled => (s[S.badgeCancelled], Tone.neutral),
+          OrderState.refundPending => (s[S.badgeRefundPending], Tone.info),
+          _ => (s[S.badgeEnded], Tone.neutral),
+        };
+      case MachineStatus.noAccess:
+      case MachineStatus.noAcceleration:
+      case MachineStatus.accelerationOff:
+      case MachineStatus.switchingOn:
+      case MachineStatus.switchingOff:
+      case MachineStatus.canConnect:
+      case MachineStatus.trafficExhausted:
+        if (order.endsAt != null) return (s[S.badgeEnding], Tone.warning);
+        if (order.state == OrderState.grace) {
+          return (s[S.badgeGrace], Tone.warning);
+        }
+        if (_expiringSoon) return (s[S.badgeExpiring], Tone.warning);
+        return (s[S.badgeActive], Tone.success);
+    }
+  }
+
+  Widget _unit(BuildContext context, (String, Tone) badge, bool faded) {
+    final text = context.mpText;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MacMiniArt(width: 72, faded: faded),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_name(context.s),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.headline),
+              const SizedBox(height: 4),
+              Text(order.id,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.mono(MacPoolMetrics.textFootnote,
+                      color: context.mp.textSecondary)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        MpBadge(label: badge.$1, tone: badge.$2),
+      ],
+    );
+  }
+
+  /// Presence, then the key fact. The fact wraps in the space left, so
+  /// that the separator never ends a line.
+  Widget _facts(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    final style = context.mpText.footnote;
+    Widget? presenceWidget;
+
+    if (order.state.hasMachine) {
+      final presence = order.presence;
+      final (String label, Tone tone) = switch (presence?.state) {
+        PresenceState.online || PresenceState.seen => (
+            s[S.presenceOnline],
+            Tone.success
+          ),
+        PresenceState.maybeOffline => (
+            s[S.presenceMaybeOffline],
+            Tone.warning
+          ),
+        _ => (s[S.presenceUnknown], Tone.neutral),
+      };
+      var text = label;
+      final seen = presence?.lastSeenAt;
+      if (presence?.state == PresenceState.maybeOffline && seen != null) {
+        text = '$label · ${s.f(S.lastSeen, {'ago': formatAgo(s, seen, now)})}';
+      }
+      presenceWidget = Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Centred on the first line (13px text, line height 1.6).
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: MpDot(color: tone.ink(t)),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+              child: Text(text, style: style.copyWith(color: tone.ink(t)))),
+        ],
+      );
+    }
+
+    final fact = _fact(s);
+    final factWidget = fact == null
+        ? null
+        : Text(fact.$1,
+            style: fact.$2 == null
+                ? style
+                : style.copyWith(color: fact.$2!.ink(t)));
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Capped, so that a long presence text wraps instead of pushing the
+        // fact out.
+        if (presenceWidget != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: presenceWidget,
+          ),
+        if (presenceWidget != null && factWidget != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
+            child: Container(width: 1, height: 12, color: t.line),
+          ),
+        if (factWidget != null) Expanded(child: factWidget),
+      ],
+    );
+  }
+
+  /// The one key fact for the order's state, with its tone if not plain.
+  (String, Tone?)? _fact(MacPoolStrings s) {
+    String date(DateTime d) => formatDate(s, d, now);
+    switch (view.status) {
+      case MachineStatus.moving:
+        return (s[S.movingFact], null);
+      case MachineStatus.onHold:
+        return (s[S.holdFact], Tone.danger);
+      case MachineStatus.reconfiguring:
+        return (
+          order.reinstalling ? s[S.reinstallingFact] : s[S.reconfiguringFact],
+          null
+        );
+      case MachineStatus.queued:
+        return (s[S.queuedFact], null);
+      case MachineStatus.provisioning:
+        return (s[S.provisioningFact], null);
+      case MachineStatus.unknownState:
+      case MachineStatus.notAMachine:
+        return (s[S.unknownFact], null);
+      case MachineStatus.history:
+        final e = order.expiresAt;
+        return switch (order.state) {
+          OrderState.cancelled => (s[S.cancelledFact], null),
+          OrderState.refundPending => (s[S.refundFact], null),
+          _ => e == null ? null : (s.f(S.endedOn, {'date': date(e)}), null),
+        };
+      case MachineStatus.noAccess:
+      case MachineStatus.noAcceleration:
+      case MachineStatus.accelerationOff:
+      case MachineStatus.switchingOn:
+      case MachineStatus.switchingOff:
+      case MachineStatus.canConnect:
+      case MachineStatus.trafficExhausted:
+        final ends = order.endsAt;
+        if (ends != null) {
+          return (
+            s.f(S.endsAt, {'date': date(ends), 'time': formatTime(ends)}),
+            Tone.warning
+          );
+        }
+        if (order.state == OrderState.grace) {
+          final g = order.graceEndsAt ?? order.expiresAt;
+          if (g == null) return null;
+          return (
+            s.f(S.graceEndsAt, {'date': date(g), 'time': formatTime(g)}),
+            Tone.warning
+          );
+        }
+        final e = order.expiresAt;
+        if (e == null) return null;
+        if (_expiringSoon) {
+          return (
+            s.f(S.expiresAt, {'date': date(e), 'time': formatTime(e)}),
+            Tone.warning
+          );
+        }
+        return (s.f(S.expiresOn, {'date': date(e)}), null);
+    }
+  }
+
+  /// The acceleration part: state, traffic, progress of a switch.
+  Widget? _flow(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    final text = context.mpText;
+    final lines = <Widget>[];
+
+    Widget line(MacPoolIconData? icon, String label,
+        {Color? color, Widget? trailing, bool spinner = false}) {
+      final c = color ?? t.text;
+      return Row(
+        children: [
+          if (spinner)
+            MpSpinner(size: 16, color: c)
+          else if (icon != null)
+            MacPoolIcon(icon, size: 16, color: c, strokeWidth: 2),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(label, style: text.footnote.copyWith(color: c)),
+          ),
+          if (trailing != null) trailing,
+        ],
+      );
+    }
+
+    Widget sub(String label) =>
+        Text(label, style: text.footnote.copyWith(color: t.textSecondary));
+
+    Widget remaining(int bytes, Color color) => Text.rich(
+          TextSpan(children: [
+            TextSpan(text: '${s[S.remaining]} '),
+            TextSpan(
+              text: formatBytes(bytes),
+              style: text.callout.copyWith(
+                  color: color, fontWeight: MacPoolMetrics.weightSemibold),
+            ),
+          ]),
+          style: text.footnote.copyWith(color: color),
+        );
+
+    List<Widget> meter(RdTraffic traffic, Tone? tone) => [
+          const SizedBox(height: 4),
+          MpMeter(
+            fraction: traffic.totalBytes <= 0
+                ? 1
+                : traffic.usedBytes / traffic.totalBytes,
+            tone: tone,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            s.f(S.usedOfTotal, {
+              'used': formatBytes(traffic.usedBytes),
+              'total': formatBytes(traffic.totalBytes),
+            }),
+            style: text.caption,
+          ),
+        ];
+
+    final traffic = order.rdHub?.traffic;
+    switch (view.status) {
+      case MachineStatus.canConnect:
+        if (traffic == null) {
+          lines.add(line(MacPoolIcons.zap, s[S.accelerated]));
+        } else {
+          final low = traffic.totalBytes > 0 &&
+              traffic.remainingBytes < traffic.totalBytes * kLowTrafficShare;
+          final color = low ? t.warning : t.text;
+          lines.add(line(MacPoolIcons.zap,
+              low ? s[S.trafficLow] : s[S.accelerated],
+              color: color,
+              trailing: remaining(traffic.remainingBytes, color)));
+          lines.addAll(meter(traffic, low ? Tone.warning : null));
+        }
+      case MachineStatus.trafficExhausted:
+        if (traffic == null || traffic.totalBytes <= 0) {
+          lines.add(
+              line(MacPoolIcons.zap, s[S.trafficNone], color: t.warning));
+        } else {
+          lines.add(line(MacPoolIcons.zap, s[S.trafficExhausted],
+              color: t.danger,
+              trailing: remaining(traffic.remainingBytes, t.danger)));
+          lines.addAll(meter(traffic, Tone.danger));
+        }
+      case MachineStatus.accelerationOff:
+        lines.add(line(MacPoolIcons.zap, s[S.notAccelerated]));
+        lines.add(sub(s[S.accelOffHint]));
+      case MachineStatus.switchingOn:
+        lines.add(line(null, s[S.switchingOnHint], spinner: true));
+      case MachineStatus.switchingOff:
+        lines.add(line(null, s[S.switchingOffHint], spinner: true));
+      case MachineStatus.noAcceleration:
+        lines.add(line(MacPoolIcons.zap, s[S.notAccelerated]));
+        lines.add(sub(s[S.noAccelHint]));
+      case MachineStatus.moving:
+        lines.add(line(MacPoolIcons.lockKeyhole, s[S.accelErrorMoving],
+            color: t.textSecondary));
+      case MachineStatus.onHold:
+        lines.add(line(MacPoolIcons.lockKeyhole, s[S.accelErrorOnHold],
+            color: t.textSecondary));
+      case MachineStatus.noAccess:
+        lines.add(line(MacPoolIcons.info, s[S.noAccessFact],
+            color: t.textSecondary));
+      case MachineStatus.reconfiguring:
+      case MachineStatus.queued:
+      case MachineStatus.provisioning:
+      case MachineStatus.history:
+      case MachineStatus.unknownState:
+      case MachineStatus.notAMachine:
+        break;
+    }
+
+    // Which other tools work, from the API layer.
+    switch (view.otherTools) {
+      case OtherTools.uuOnly:
+        lines.add(sub(s[S.otherToolsUu]));
+      case OtherTools.uuAndRustDesk:
+        lines.add(sub(s[S.otherToolsUuRustDesk]));
+      case OtherTools.none:
+        break;
+    }
+
+    final p = progress;
+    if (p != null) {
+      switch (p.phase) {
+        case AccelerationPhase.requesting:
+        case AccelerationPhase.waiting:
+          lines.add(line(null, p.targetOn ? s[S.turningOn] : s[S.turningOff],
+              spinner: true, color: t.accent));
+        case AccelerationPhase.timedOut:
+          lines.add(line(MacPoolIcons.clock3, s[S.switchTimedOut],
+              color: t.warning, trailing: _dismiss(context)));
+        case AccelerationPhase.failed:
+          lines.add(line(
+              MacPoolIcons.circleAlert, _accelErrorText(s, p.error),
+              color: t.danger, trailing: _dismiss(context)));
+        case AccelerationPhase.settled:
+          break;
+      }
+    }
+
+    if (lines.isEmpty) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < lines.length; i++) ...[
+          if (i > 0 && lines[i] is! SizedBox && lines[i - 1] is! SizedBox)
+            const SizedBox(height: 4),
+          lines[i],
+        ],
+      ],
+    );
+  }
+
+  Widget? _dismiss(BuildContext context) {
+    final cb = onDismissProgress;
+    if (cb == null) return null;
+    return MpIconButton(
+      icon: MacPoolIcons.x,
+      label: context.s[S.dismiss],
+      size: 24,
+      iconSize: 14,
+      onPressed: cb,
+    );
+  }
+
+  static String _accelErrorText(MacPoolStrings s, AccelerationError? e) =>
+      switch (e) {
+        AccelerationError.alreadyOn => s[S.accelErrorAlreadyOn],
+        AccelerationError.notOn => s[S.accelErrorNotOn],
+        AccelerationError.unavailable => s[S.accelErrorUnavailable],
+        AccelerationError.machineNotInService => s[S.accelErrorNotInService],
+        AccelerationError.orderOnHold => s[S.accelErrorOnHold],
+        AccelerationError.orderEnding => s[S.accelErrorEnding],
+        AccelerationError.orderMoving => s[S.accelErrorMoving],
+        AccelerationError.accountSuspended => s[S.accelErrorSuspended],
+        AccelerationError.noSuchOrder => s[S.accelErrorNoSuchOrder],
+        AccelerationError.network => s[S.accelErrorNetwork],
+        AccelerationError.serviceUnavailable => s[S.accelErrorService],
+        _ => s[S.accelErrorOther],
+      };
+
+  /// The toggle and buying on the left, the primary action on the right.
+  Widget? _controls(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    final left = <Widget>[];
+    Widget? right;
+
+    if (view.showToggle) {
+      final hub = order.rdHub;
+      final busy = progress?.inProgress ?? false;
+      final on = busy ? progress!.targetOn : (hub?.on ?? false);
+      final enabled = view.toggleEnabled && !stale && !busy;
+      final tip = stale
+          ? s[S.accelStale]
+          : !view.toggleEnabled
+              ? s[S.accelUnavailableNow]
+              : null;
+      left.add(Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MpSwitch(
+            key: ValueKey('macpool-accel-${order.id}'),
+            value: on,
+            label: s[S.accelerationLabel],
+            tooltip: tip,
+            onChanged:
+                enabled ? (v) => onToggleAcceleration(order, v) : null,
+          ),
+          const SizedBox(width: 8),
+          Text(s[S.accelerationLabel],
+              style: context.mpText.footnote.copyWith(
+                  color: enabled ? t.text : t.textSecondary)),
+        ],
+      ));
+    }
+
+    if (view.offerPacks && canBuyTraffic) {
+      final buy = onBuyTraffic;
+      left.add(MpButton(
+        kind: ButtonKind.text,
+        label: s[S.buyTraffic],
+        icon: MacPoolIcons.shoppingBag,
+        onPressed: buy == null || stale ? null : () => buy(order),
+      ));
+    }
+
+    switch (view.status) {
+      case MachineStatus.canConnect:
+        right = MpButton(
+          key: ValueKey('macpool-connect-${order.id}'),
+          label: s[S.connect],
+          icon: MacPoolIcons.monitorUp,
+          kind: primaryConnect ? ButtonKind.primary : ButtonKind.soft,
+          minWidth: 108,
+          onPressed: () => onConnect(order),
+        );
+      case MachineStatus.moving:
+      case MachineStatus.onHold:
+      case MachineStatus.reconfiguring:
+      case MachineStatus.noAccess:
+        right = MpButton(
+          key: ValueKey('macpool-connect-${order.id}'),
+          label: s[S.connect],
+          icon: MacPoolIcons.monitorUp,
+          minWidth: 108,
+          onPressed: null,
+        );
+      case MachineStatus.noAcceleration:
+      case MachineStatus.accelerationOff:
+      case MachineStatus.switchingOn:
+      case MachineStatus.switchingOff:
+      case MachineStatus.trafficExhausted:
+      case MachineStatus.queued:
+      case MachineStatus.provisioning:
+      case MachineStatus.history:
+      case MachineStatus.unknownState:
+      case MachineStatus.notAMachine:
+        break;
+    }
+    if (right == null && view.otherTools != OtherTools.none) {
+      right = MpButton(
+        key: ValueKey('macpool-other-${order.id}'),
+        label: s[S.useOtherTool],
+        kind: ButtonKind.soft,
+        trailingIcon: MacPoolIcons.arrowRight,
+        onPressed: () => onUseOtherTool(order),
+      );
+    }
+
+    if (left.isEmpty && right == null) return null;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        if (left.isNotEmpty)
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: left,
+          )
+        else
+          const SizedBox.shrink(),
+        if (right != null) right,
+      ],
+    );
+  }
+}

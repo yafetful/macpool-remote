@@ -4,13 +4,15 @@ Dart code that turns the RustDesk Flutter app into a client for MacPool accounts
 it lists the customer's rented Macs and connects with one click. This directory is an overlay on
 the RustDesk 1.5.5 tree, not a standalone package.
 
-So far it holds two layers, with no UI and no calls into the RustDesk bridge yet:
+So far it holds three layers, with no calls into the RustDesk bridge yet:
 
 1. The API layer, `lib/macpool/api/`: models, an HTTP client and error mapping for the MacPool
    portal's public client API, plus a few pure helpers (PKCE, version comparison, what the client
    may do with a machine, which payment methods to offer and the estimated Alipay amount,
    recommended polling intervals).
 2. The state layer, `lib/macpool/state/`, between the API layer and the UI (see below).
+3. The first UI slice, `lib/macpool/ui/`: theme, strings, the sign-in screens and the machine
+   list, as plain widgets that are not yet mounted in the RustDesk window (see below).
 
 ## State layer
 
@@ -39,6 +41,55 @@ So far it holds two layers, with no UI and no calls into the RustDesk bridge yet
    `MachineView`. `setAcceleration()` switches acceleration and polls the order every 5 seconds
    until `rd_hub.settled`, for at most 10 minutes, with typed errors for the documented codes.
 
+## UI layer
+
+Plain Flutter widgets on top of the two controllers. They import nothing from the RustDesk app
+(no `common.dart`, models or FFI) and run under `flutter test` on their own.
+
+1. `theme.dart`: the design tokens (colours for light and dark, radii, type scale, spacing,
+   durations) as a `ThemeExtension`, and the `ThemeData` built from them. Text uses the
+   platform's own UI font with the CJK fonts of the design's font stack as fallback; no fonts
+   are bundled.
+2. `strings.dart`: Simplified Chinese and English texts keyed by the `S` enum, with `{name}`
+   placeholders. `format.dart` formats dates, times (local), relative times and traffic.
+3. `icons.dart`, `svg_path.dart`, `art.dart`: the design's line icons (Lucide, ISC License), the
+   logo and the Mac mini illustration, drawn from their SVG path data with a small parser, so
+   there are no asset files.
+4. `widgets.dart`, `menus.dart`: buttons, badges, meter, notes, switch, spinner, pop-up menus.
+5. Screens: `startup.dart` (splash, "update required"), `sign_in.dart` (sign-in in the browser:
+   two actions, then the waiting view with the confirmation code), `shell.dart` (sidebar,
+   account menu with language and sign-out, "update available" and account notes, offline
+   indicator), `machine_list.dart` and `machine_card.dart` (the list, its stale banner and the
+   loading, empty and failed states).
+6. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
+   screen, the sign-in screen or the shell from the `SessionController`, and takes the two
+   controllers plus callbacks for everything outside these screens (`onConnect`,
+   `onUseOtherTool`, `onToggleAcceleration`, `onOpenPortal`, `onOpenDownload`, and optional
+   ones for later screens). Mount it below a `MaterialApp`; it brings its own theme.
+
+What can be done with a machine is taken from the API layer's `MachineView` only; the card
+decides how it looks, not what is allowed.
+
+### Screenshots
+
+`test/macpool/ui/screenshots_test.dart` renders every screen to PNG files for review, in light
+and dark, Chinese and English, at the design's window size (1100 x 720, written at 1.5x). It is
+skipped unless `MACPOOL_SHOT_DIR` is set. Real fonts are loaded from files given in
+`MACPOOL_SHOT_FONT_SANS`, `MACPOOL_SHOT_FONT_CJK` and `MACPOOL_SHOT_FONT_MONO`
+(comma-separated; `file.ttc#2` picks the third face of a font collection). Without them the
+test font would draw boxes, so the test refuses to run. The PNGs are not compared with anything
+(font rendering differs between machines) and are not committed.
+
+```bash
+MACPOOL_SHOT_DIR=<output dir> \
+MACPOOL_SHOT_FONT_SANS=<Roboto-Regular.ttf>,<Roboto-Bold.ttf> \
+MACPOOL_SHOT_FONT_CJK='<NotoSansCJK-Regular.ttc>#2,<NotoSansCJK-Bold.ttc>#2' \
+MACPOOL_SHOT_FONT_MONO=<a monospace .ttf> \
+RUSTDESK_SRC=<rustdesk> client/tool/run_tests.sh --name '^screenshots'
+```
+
+The same settings can be passed as `--dart-define`s instead of environment variables.
+
 ## Layout
 
 | Path | Copied to (in the RustDesk tree) |
@@ -49,7 +100,7 @@ So far it holds two layers, with no UI and no calls into the RustDesk bridge yet
 
 Files import each other as `package:flutter_hbb/macpool/...` (the RustDesk app's package name)
 and use only packages the RustDesk tree already resolves: `http`, `crypto` for SHA-256, and
-Flutter's `foundation` library for `ChangeNotifier`. `crypto` is currently only a transitive
+Flutter itself (`foundation` for `ChangeNotifier`, `widgets` and `material` for the UI). `crypto` is currently only a transitive
 dependency of the tree; it has to be added to `flutter/pubspec.yaml` before this code is built
 into the app (until then `pkce.dart` silences the `depend_on_referenced_packages` lint). The same
 goes for `fake_async` in the tests, which comes with `flutter_test`.
