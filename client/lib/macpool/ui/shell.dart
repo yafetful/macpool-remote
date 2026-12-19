@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
 import 'art.dart';
+import 'dialogs.dart';
 import 'icons.dart';
 import 'menus.dart';
+import 'settings_page.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -15,31 +17,42 @@ import 'widgets.dart';
 typedef ShellPageBuilder = Widget Function(
     BuildContext context, List<Widget> notices);
 
+/// The sidebar's destinations.
+enum ShellSection { machines, notifications, settings }
+
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.session,
-    required this.language,
-    required this.onLanguageChanged,
     required this.onOpenDownload,
     required this.page,
-    this.onOpenNotifications,
+    required this.active,
+    required this.onNavigate,
+    required this.onOpenSettings,
+    this.unread = 0,
     this.onOpenHelp,
-    this.onOpenSettings,
     this.topInset = 0,
     this.pageKey,
   });
 
   final SessionController session;
-  final MacPoolLanguage language;
-  final ValueChanged<MacPoolLanguage> onLanguageChanged;
   final ValueChanged<String> onOpenDownload;
   final ShellPageBuilder page;
 
-  /// Not part of this screen yet: null leaves the entry inert.
-  final VoidCallback? onOpenNotifications;
+  /// The highlighted destination.
+  final ShellSection active;
+
+  /// A sidebar destination was chosen.
+  final ValueChanged<ShellSection> onNavigate;
+
+  /// Opens a part of the settings (account menu).
+  final ValueChanged<SettingsTab> onOpenSettings;
+
+  /// The unread count on the notifications entry.
+  final int unread;
+
+  /// Help: null leaves the entry inert.
   final VoidCallback? onOpenHelp;
-  final VoidCallback? onOpenSettings;
 
   /// Room left at the top for the window's own controls.
   final double topInset;
@@ -71,9 +84,9 @@ class _AppShellState extends State<AppShell> {
                 session: widget.session,
                 collapsed: collapsed,
                 topInset: widget.topInset,
-                language: widget.language,
-                onLanguageChanged: widget.onLanguageChanged,
-                onOpenNotifications: widget.onOpenNotifications,
+                active: widget.active,
+                unread: widget.unread,
+                onNavigate: widget.onNavigate,
                 onOpenHelp: widget.onOpenHelp,
                 onOpenSettings: widget.onOpenSettings,
               ),
@@ -160,9 +173,9 @@ class _Rail extends StatelessWidget {
     required this.session,
     required this.collapsed,
     required this.topInset,
-    required this.language,
-    required this.onLanguageChanged,
-    required this.onOpenNotifications,
+    required this.active,
+    required this.unread,
+    required this.onNavigate,
     required this.onOpenHelp,
     required this.onOpenSettings,
   });
@@ -170,11 +183,11 @@ class _Rail extends StatelessWidget {
   final SessionController session;
   final bool collapsed;
   final double topInset;
-  final MacPoolLanguage language;
-  final ValueChanged<MacPoolLanguage> onLanguageChanged;
-  final VoidCallback? onOpenNotifications;
+  final ShellSection active;
+  final int unread;
+  final ValueChanged<ShellSection> onNavigate;
   final VoidCallback? onOpenHelp;
-  final VoidCallback? onOpenSettings;
+  final ValueChanged<SettingsTab> onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +197,6 @@ class _Rail extends StatelessWidget {
         ? MacPoolMetrics.railCollapsedWidth
         : MacPoolMetrics.railWidth;
     final hPad = collapsed ? 8.0 : 12.0;
-    final unread = session.account?.unread ?? 0;
     return Container(
       key: const ValueKey('macpool-rail'),
       width: width,
@@ -208,19 +220,22 @@ class _Rail extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _NavItem(
+            key: const ValueKey('macpool-nav-machines'),
             icon: MacPoolIcons.monitor,
             label: s[S.navMachines],
-            active: true,
+            active: active == ShellSection.machines,
             collapsed: collapsed,
-            onTap: () {},
+            onTap: () => onNavigate(ShellSection.machines),
           ),
           const SizedBox(height: 4),
           _NavItem(
+            key: const ValueKey('macpool-nav-notifications'),
             icon: MacPoolIcons.bell,
             label: s[S.navNotifications],
+            active: active == ShellSection.notifications,
             collapsed: collapsed,
             counter: unread,
-            onTap: onOpenNotifications,
+            onTap: () => onNavigate(ShellSection.notifications),
           ),
           const Spacer(),
           _NavItem(
@@ -232,10 +247,12 @@ class _Rail extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           _NavItem(
+            key: const ValueKey('macpool-nav-settings'),
             icon: MacPoolIcons.settings,
             label: s[S.navSettings],
+            active: active == ShellSection.settings,
             collapsed: collapsed,
-            onTap: onOpenSettings,
+            onTap: () => onNavigate(ShellSection.settings),
           ),
           if (session.offline) ...[
             const SizedBox(height: 12),
@@ -245,8 +262,7 @@ class _Rail extends StatelessWidget {
           _Account(
             session: session,
             collapsed: collapsed,
-            language: language,
-            onLanguageChanged: onLanguageChanged,
+            onOpenSettings: onOpenSettings,
           ),
         ],
       ),
@@ -256,6 +272,7 @@ class _Rail extends StatelessWidget {
 
 class _NavItem extends StatelessWidget {
   const _NavItem({
+    super.key,
     required this.icon,
     required this.label,
     required this.collapsed,
@@ -294,7 +311,7 @@ class _NavItem extends StatelessWidget {
         );
     return MpPressable(
       onTap: onTap,
-      semanticLabel: label,
+      semanticLabel: counter > 0 ? '$label ($count)' : label,
       builder: (context, hover, pressed) {
         final color = active ? t.accent : t.text;
         final style = (collapsed ? text.caption : text.callout).copyWith(
@@ -411,20 +428,18 @@ class _OfflineIndicator extends StatelessWidget {
   }
 }
 
-enum _AccountAction { zh, en, signOut }
+enum _AccountAction { settings, appearance, language, about, signOut }
 
 class _Account extends StatelessWidget {
   const _Account({
     required this.session,
     required this.collapsed,
-    required this.language,
-    required this.onLanguageChanged,
+    required this.onOpenSettings,
   });
 
   final SessionController session;
   final bool collapsed;
-  final MacPoolLanguage language;
-  final ValueChanged<MacPoolLanguage> onLanguageChanged;
+  final ValueChanged<SettingsTab> onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -457,12 +472,14 @@ class _Account extends StatelessWidget {
             final chosen = await showMpMenu<_AccountAction>(
               anchor,
               [
-                MpMenuItem(_AccountAction.zh, s[S.languageZh],
-                    icon: MacPoolIcons.languages,
-                    checked: language == MacPoolLanguage.zh),
-                MpMenuItem(_AccountAction.en, s[S.languageEn],
-                    icon: MacPoolIcons.languages,
-                    checked: language == MacPoolLanguage.en),
+                MpMenuItem(_AccountAction.settings, s[S.menuAccountSettings],
+                    icon: MacPoolIcons.settings),
+                MpMenuItem(_AccountAction.appearance, s[S.menuAppearance],
+                    icon: MacPoolIcons.sunMoon),
+                MpMenuItem(_AccountAction.language, s[S.language],
+                    icon: MacPoolIcons.languages),
+                MpMenuItem(_AccountAction.about, s[S.menuAbout],
+                    icon: MacPoolIcons.info),
                 MpMenuItem(
                   _AccountAction.signOut,
                   session.signingOut ? s[S.signingOut] : s[S.signOut],
@@ -473,12 +490,18 @@ class _Account extends StatelessWidget {
               above: true,
             );
             switch (chosen) {
-              case _AccountAction.zh:
-                onLanguageChanged(MacPoolLanguage.zh);
-              case _AccountAction.en:
-                onLanguageChanged(MacPoolLanguage.en);
+              case _AccountAction.settings:
+                onOpenSettings(SettingsTab.account);
+              case _AccountAction.appearance:
+              case _AccountAction.language:
+                onOpenSettings(SettingsTab.preferences);
+              case _AccountAction.about:
+                onOpenSettings(SettingsTab.about);
               case _AccountAction.signOut:
-                await session.signOut();
+                if (!anchor.mounted) return;
+                if (await showSignOutDialog(anchor)) {
+                  await session.signOut();
+                }
               case null:
                 break;
             }

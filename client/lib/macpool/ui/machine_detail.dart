@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
@@ -8,8 +10,10 @@ import 'format.dart';
 import 'icons.dart';
 import 'machine_card.dart';
 import 'machine_list.dart';
+import 'portal_failure.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'traffic_purchase.dart';
 import 'widgets.dart';
 
 // One machine (design B2): how to connect, acceleration, the other tools,
@@ -40,10 +44,12 @@ class MachineDetailPage extends StatefulWidget {
     required this.onConnect,
     required this.onToggleAcceleration,
     required this.onOpenDownload,
+    required this.purchases,
+    required this.onBuyTraffic,
     this.toolDownloads = const {},
-    this.onBuyTraffic,
     this.notices = const [],
     this.focusOtherTools = false,
+    this.backLabel,
   });
 
   /// The order shown. Looked up in [machines] on every build, so the page
@@ -64,8 +70,14 @@ class MachineDetailPage extends StatefulWidget {
   /// The client config's `tool_downloads`.
   final Map<String, String> toolDownloads;
 
-  /// Null: buying is shown but disabled.
-  final OrderCallback? onBuyTraffic;
+  /// Buying traffic: what can be bought, purchases under way.
+  final TrafficPurchaseController purchases;
+
+  /// Opens the buy page.
+  final BuyCallback onBuyTraffic;
+
+  /// The back button's text. Null: "My machines".
+  final String? backLabel;
 
   /// Notes from the shell (update available, account).
   final List<Widget> notices;
@@ -81,7 +93,15 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
   final _toolsKey = GlobalKey();
 
   /// The last portal page that could not be opened, and from where.
-  (_Origin, PortalOpenResult)? _failure;
+  late final _portal = PortalOpenTracker<_Origin>(widget.links, () {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void dispose() {
+    _portal.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -97,7 +117,8 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.machines, widget.links]),
+      listenable: Listenable.merge(
+          [widget.machines, widget.links, widget.purchases]),
       builder: (context, _) {
         final m = widget.machines;
         final n = widget.now();
@@ -143,8 +164,8 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
         MpButton(
           key: const ValueKey('macpool-detail-back'),
           kind: ButtonKind.quiet,
-          label: s[S.myMachines],
-          semanticLabel: s[S.backToList],
+          label: widget.backLabel ?? s[S.myMachines],
+          semanticLabel: widget.backLabel ?? s[S.backToList],
           icon: MacPoolIcons.arrowLeft,
           onPressed: widget.onBack,
         ),
@@ -292,14 +313,14 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
       notes.add(MpNote(tone: tone, icon: icon, actions: actions, child: Text(text)));
     }
 
-    final canBuy = canBuyTrafficFor(widget.machines, entry);
     final traffic = order.rdHub?.traffic;
+    notes.addAll(_purchaseNotes(context, entry));
     switch (view.status) {
       case MachineStatus.canConnect:
         break;
       case MachineStatus.trafficExhausted:
         final none = (traffic?.totalBytes ?? 0) <= 0;
-        final buy = view.offerPacks && canBuy;
+        final buy = widget.purchases.offerFor(order.id).canBuy;
         add(
             Tone.warning,
             MacPoolIcons.triangleAlert,
@@ -388,6 +409,93 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
           ),
         ),
     ];
+  }
+
+  /// A purchase under way or just confirmed, and an unpaid payment found
+  /// in the order.
+  List<Widget> _purchaseNotes(BuildContext context, MachineEntry entry) {
+    final s = context.s;
+    final order = entry.order;
+    final purchases = widget.purchases;
+    final p = purchases.purchase(order.id);
+    final out = <Widget>[];
+    if (p != null && p.inProgress) {
+      out.add(MpNote(
+        key: const ValueKey('macpool-detail-purchase'),
+        tone: Tone.info,
+        icon: MacPoolIcons.clock3,
+        actions: [
+          MpNoteAction(
+            key: const ValueKey('macpool-detail-purchase-view'),
+            label: s[S.view],
+            trailingIcon: MacPoolIcons.arrowRight,
+            onPressed: () => widget.onBuyTraffic(order),
+          ),
+        ],
+        child: Text(s.f(S.purchaseWaitingNote,
+            {'item': purchaseSize(p) ?? s[S.buyTitle]})),
+      ));
+    } else if (p != null && p.phase == PurchasePhase.confirmed) {
+      out.add(MpNote(
+        key: const ValueKey('macpool-detail-purchase'),
+        tone: Tone.success,
+        icon: MacPoolIcons.circleCheck,
+        actions: [
+          MpIconButton(
+            icon: MacPoolIcons.x,
+            label: s[S.dismiss],
+            size: 24,
+            iconSize: 14,
+            color: context.mp.success,
+            onPressed: () => purchases.dismiss(order.id),
+          ),
+        ],
+        child: Text(s.f(S.purchaseConfirmedNote,
+            {'item': purchaseSize(p) ?? s[S.buyTitle]})),
+      ));
+    }
+    final pending = purchases.pendingPurchase(order.id);
+    if (pending != null && (p == null || !p.inProgress)) {
+      out.add(MpNote(
+        key: const ValueKey('macpool-detail-unpaid'),
+        tone: Tone.info,
+        icon: MacPoolIcons.clock3,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.f(S.unpaidNoteShort, {
+              'item': pending.rdBytes == null
+                  ? s[S.buyTitle]
+                  : formatPackBytes(pending.rdBytes!),
+              'amount': formatMoney(pending.amountCents, pending.currency),
+            })),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 16,
+              children: [
+                MpNoteAction(
+                  key: const ValueKey('macpool-detail-resume'),
+                  label: s[S.continuePaying],
+                  semanticLabel:
+                      '${s[S.continuePaying]} (${s[S.opensInBrowser]})',
+                  trailingIcon: MacPoolIcons.arrowUpRight,
+                  onPressed: () {
+                    unawaited(purchases.resume(order.id));
+                    widget.onBuyTraffic(order);
+                  },
+                ),
+                MpNoteAction(
+                  key: const ValueKey('macpool-detail-start-new'),
+                  label: s[S.startNew],
+                  onPressed: () => widget.onBuyTraffic(order, fresh: true),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ));
+    }
+    return out;
   }
 
   Widget _noteAction(BuildContext context, String label, String path) {
@@ -637,30 +745,30 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
         (view.status == MachineStatus.canConnect ||
             view.status == MachineStatus.trafficExhausted);
     final exhaustedNone = view.status == MachineStatus.trafficExhausted;
-    if (metered || exhaustedNone) {
-      final buy = widget.onBuyTraffic;
-      final canPress = buy != null && view.offerPacks && canBuy && !_stale;
+    final buyEntry = buyEntryOf(widget.purchases.offerFor(order.id), entry);
+    if ((metered || exhaustedNone) && buyEntry.visible) {
+      final block = buyEntry.block;
       children.add(const MpSeparator());
       children.add(Wrap(
+        key: const ValueKey('macpool-detail-buy-row'),
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 12,
         runSpacing: 8,
         children: [
-          if (view.status == MachineStatus.trafficExhausted && !view.offerPacks)
-            sub(s[S.noPacksNow])
-          else if (view.offerPacks && !canBuy)
-            sub(s[S.paymentsClosed])
+          if (block != null)
+            sub(blockShortText(s, block))
           else
             const SizedBox.shrink(),
           MpButton(
             key: ValueKey('macpool-detail-buy-${order.id}'),
-            // Recommended when the view offers packs.
-            kind: view.offerPacks ? ButtonKind.soft : ButtonKind.secondary,
+            // The main action once the traffic is used up.
+            kind: buyEntry.emphasised ? ButtonKind.primary : ButtonKind.soft,
             size: ButtonSize.small,
             label: s[S.buyTraffic],
             icon: MacPoolIcons.shoppingBag,
-            onPressed: canPress ? () => buy(order) : null,
+            onPressed:
+                buyEntry.enabled ? () => widget.onBuyTraffic(order) : null,
           ),
         ],
       ));
@@ -1053,80 +1161,9 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
     );
   }
 
-  Future<void> _open(String path, _Origin origin) async {
-    setState(() => _failure = null);
-    final r = await widget.links.open(path);
-    if (!mounted) return;
-    _show(r, origin);
-  }
+  Future<void> _open(String path, _Origin origin) =>
+      _portal.open(path, origin);
 
-  Future<void> _openWithoutSignIn(String path, _Origin origin) async {
-    setState(() => _failure = null);
-    final r = await widget.links.openWithoutSignIn(path);
-    if (!mounted) return;
-    _show(r, origin);
-  }
-
-  void _show(PortalOpenResult r, _Origin origin) {
-    switch (r.outcome) {
-      case PortalOpenOutcome.opened:
-      case PortalOpenOutcome.signedOut:
-      case PortalOpenOutcome.busy:
-        setState(() => _failure = null);
-      case PortalOpenOutcome.browserFailed:
-      case PortalOpenOutcome.offline:
-      case PortalOpenOutcome.rejected:
-        setState(() => _failure = (origin, r));
-    }
-  }
-
-  Widget? _failureNote(BuildContext context, _Origin origin) {
-    final f = _failure;
-    if (f == null || f.$1 != origin) return null;
-    final r = f.$2;
-    final s = context.s;
-    final dismiss = MpIconButton(
-      icon: MacPoolIcons.x,
-      label: s[S.dismiss],
-      size: 24,
-      iconSize: 14,
-      color: DefaultTextStyle.of(context).style.color,
-      onPressed: () => setState(() => _failure = null),
-    );
-    Widget note;
-    switch (r.outcome) {
-      case PortalOpenOutcome.browserFailed:
-        final url = r.pageUrl;
-        if (url == null) return null;
-        note = MpOpenFailedNote(url: url);
-      case PortalOpenOutcome.offline:
-      case PortalOpenOutcome.rejected:
-        final fallback = r.fallbackAvailable;
-        note = MpNote(
-          tone: Tone.warning,
-          icon: MacPoolIcons.cloudOff,
-          actions: [
-            if (fallback)
-              MpNoteAction(
-                key: const ValueKey('macpool-open-without-sign-in'),
-                label: s[S.openWithoutSignIn],
-                semanticLabel:
-                    '${s[S.openWithoutSignIn]} (${s[S.opensInBrowser]})',
-                trailingIcon: MacPoolIcons.arrowUpRight,
-                onPressed: () => _openWithoutSignIn(r.path, origin),
-              ),
-            dismiss,
-          ],
-          child: Text(!fallback
-              ? s[S.portalInvalid]
-              : r.outcome == PortalOpenOutcome.offline
-                  ? s[S.portalOffline]
-                  : s[S.portalRejected]),
-        );
-      default:
-        return null;
-    }
-    return KeyedSubtree(
-        key: const ValueKey('macpool-portal-failure'), child: note);
-  }
+  Widget? _failureNote(BuildContext context, _Origin origin) =>
+      _portal.noteFor(origin);
 }

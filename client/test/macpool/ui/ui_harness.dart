@@ -97,6 +97,16 @@ class UiHarness {
     machines = MachinesController(
         api: api, session: session, storage: storage, now: now);
     links = PortalLinks(api: api, session: session, openUrl: _open);
+    purchases = TrafficPurchaseController(
+        api: api,
+        session: session,
+        machines: machines,
+        openUrl: _open,
+        now: now);
+    notifications =
+        NotificationsController(api: api, session: session, now: now);
+    preferences =
+        MacPoolPreferences(store: cache, language: LanguageChoice.zh);
   }
 
   Future<bool> _open(Uri u) async {
@@ -116,6 +126,9 @@ class UiHarness {
   late final SessionController session;
   late final MachinesController machines;
   late final PortalLinks links;
+  late final TrafficPurchaseController purchases;
+  late final NotificationsController notifications;
+  late final MacPoolPreferences preferences;
 
   DateTime clock = t0;
   DateTime now() => clock;
@@ -126,49 +139,65 @@ class UiHarness {
   // What the callbacks received.
   final connected = <String>[];
   final toggles = <(String, bool)>[];
+  /// What `onOpenUrl` received (downloads, source code).
   final downloads = <String>[];
-  final bought = <String>[];
   var portalOpened = 0;
+  var networkSettingsOpened = 0;
 
-  /// Whether the host offers buying traffic (the callback is non-null).
-  bool buyTraffic = false;
+  /// Whether the host offers network settings (the callback is non-null).
+  bool networkSettings = false;
 
-  final language = ValueNotifier(MacPoolLanguage.zh);
+  /// The UI language set in the preferences.
+  MacPoolLanguage get language =>
+      preferences.languageFor(const Locale('en'));
+  set language(MacPoolLanguage l) =>
+      preferences.setLanguage(LanguageChoice.of(l));
 
   /// Run by [tearDown] first, e.g. to answer requests left pending.
   final cleanups = <void Function()>[];
 
   Future<void> storeToken() => secrets.write(StorageKeys.token, 'fake-token');
 
+  /// The app. [brightness] non-null: that appearance is chosen in the
+  /// preferences; null: they stay as they are (following the system).
   Widget app({
-    Brightness brightness = Brightness.light,
+    Brightness? brightness,
     MacPoolFonts fonts = const MacPoolFonts(),
     Key? boundaryKey,
-  }) =>
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        // Around the Navigator, so that dialogs are in the screenshots.
-        builder: (context, child) =>
-            RepaintBoundary(key: boundaryKey, child: child),
-        home: MacPoolRemoteHome(
-            session: session,
-            machines: machines,
-            language: language,
-            brightness: brightness,
-            fonts: fonts,
-            now: now,
-            portalLinks: links,
-            onConnect: (o) => connected.add(o.id),
-            onAccelerationConfirmed: (o, on) => toggles.add((o.id, on)),
-            onOpenPortal: () => portalOpened++,
-            onOpenDownload: downloads.add,
-            onBuyTraffic: buyTraffic ? (o) => bought.add(o.id) : null,
-          ),
-      );
+  }) {
+    if (brightness != null) {
+      preferences.setAppearance(brightness == Brightness.dark
+          ? AppearanceChoice.dark
+          : AppearanceChoice.light);
+    }
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      // Around the Navigator, so that dialogs are in the screenshots.
+      builder: (context, child) =>
+          RepaintBoundary(key: boundaryKey, child: child),
+      home: MacPoolRemoteHome(
+        session: session,
+        machines: machines,
+        purchases: purchases,
+        notifications: notifications,
+        preferences: preferences,
+        rustDeskVersion: '1.5.5',
+        fonts: fonts,
+        now: now,
+        portalLinks: links,
+        onConnect: (o) => connected.add(o.id),
+        onAccelerationConfirmed: (o, on) => toggles.add((o.id, on)),
+        onOpenPortal: () => portalOpened++,
+        onOpenUrl: downloads.add,
+        onNetworkSettings:
+            networkSettings ? () => networkSettingsOpened++ : null,
+      ),
+    );
+  }
 
   /// Shows the app and runs [SessionController.start].
   Future<void> start(WidgetTester tester,
-      {Brightness brightness = Brightness.light,
+      {Brightness? brightness,
       MacPoolFonts fonts = const MacPoolFonts(),
       Key? boundaryKey}) async {
     await tester.pumpWidget(
@@ -200,9 +229,11 @@ class UiHarness {
     await settle(tester);
     await tester.pumpWidget(const SizedBox());
     links.dispose();
+    purchases.dispose();
+    notifications.dispose();
     machines.dispose();
     session.dispose();
-    language.dispose();
+    preferences.dispose();
     await tester.pump();
   }
 }
@@ -259,7 +290,8 @@ List<Map<String, dynamic>> mixedOrders(DateTime now) {
         state: 'grace',
         expires: at(2026, 12, 18),
         graceEnds: at(2026, 12, 21),
-        hub: hub(traffic: traffic(62.8, 100))),
+        // No packs are sold during the grace period (document section 7.3).
+        hub: hub(traffic: traffic(62.8, 100), packs: const [])),
     uiOrder(
         id: 'MP-261125-7519',
         zh: '大存储版',
@@ -358,16 +390,16 @@ const mixedStatuses = {
 Future<UiHarness> signedIn(
   WidgetTester tester, {
   List<Map<String, dynamic>>? orders,
-  Brightness brightness = Brightness.light,
+  Brightness? brightness,
   MacPoolFonts fonts = const MacPoolFonts(),
   Key? boundaryKey,
   MacPoolLanguage language = MacPoolLanguage.zh,
   void Function(FakePortal portal)? configure,
-  bool buyTraffic = false,
+  bool networkSettings = false,
 }) async {
   final h = UiHarness();
-  h.buyTraffic = buyTraffic;
-  h.language.value = language;
+  h.networkSettings = networkSettings;
+  h.language = language;
   h.portal.standard(orders: orders ?? mixedOrders(UiHarness.t0));
   h.portal.json('GET /api/me', meJson(displayName: 'Demo'));
   configure?.call(h.portal);
@@ -380,14 +412,14 @@ Future<UiHarness> signedIn(
 /// A signed-out harness.
 Future<UiHarness> signedOut(
   WidgetTester tester, {
-  Brightness brightness = Brightness.light,
+  Brightness? brightness,
   MacPoolFonts fonts = const MacPoolFonts(),
   Key? boundaryKey,
   MacPoolLanguage language = MacPoolLanguage.zh,
   void Function(FakePortal portal)? configure,
 }) async {
   final h = UiHarness();
-  h.language.value = language;
+  h.language = language;
   h.portal.standard();
   configure?.call(h.portal);
   await h.start(tester,
@@ -401,3 +433,39 @@ Future<void> useWindow(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
 }
+
+/// A notification shaped like the portal's, [ago] before the harness's
+/// clock.
+Map<String, dynamic> notificationJson(int id, String kind,
+        {bool read = false,
+        Map<String, dynamic>? data,
+        Duration ago = const Duration(minutes: 5)}) =>
+    {
+      'id': id,
+      'kind': kind,
+      'data': data ?? {'order_id': 'MP-A'},
+      'created_at': iso(UiHarness.t0.subtract(ago)),
+      'read': read,
+    };
+
+/// Today, yesterday and earlier; one of a kind the client does not know.
+List<Map<String, dynamic>> sampleNotifications() => [
+      notificationJson(5, 'order_delivered'),
+      notificationJson(4, 'rd_traffic_low',
+          ago: const Duration(minutes: 36),
+          data: {
+            'order_id': 'MP-A',
+            'used_bytes': 82 * kGib,
+            'total_bytes': 100 * kGib,
+          }),
+      notificationJson(3, 'invoice_paid',
+          ago: const Duration(hours: 2), data: {'amount': 1}),
+      notificationJson(2, 'rd_traffic_out',
+          read: true,
+          ago: const Duration(hours: 20),
+          data: {'order_id': 'MP-A', 'used_bytes': 1, 'total_bytes': 1}),
+      notificationJson(1, 'client_signed_in',
+          read: true,
+          ago: const Duration(days: 5),
+          data: {'device_name': 'Test-PC', 'platform': 'macOS', 'version': '2.0.0'}),
+    ];

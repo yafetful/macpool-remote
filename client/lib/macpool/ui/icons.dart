@@ -178,6 +178,100 @@ abstract final class MacPoolIcons {
     'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143',
     'm2 2 20 20',
   ]);
+  static const userRound = MacPoolIconData([
+    'M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z',
+    'M20 21a8 8 0 0 0-16 0',
+  ]);
+  static const slidersHorizontal = MacPoolIconData([
+    'M21 4L14 4',
+    'M10 4L3 4',
+    'M21 12L12 12',
+    'M8 12L3 12',
+    'M21 20L16 20',
+    'M12 20L3 20',
+    'M14 2L14 6',
+    'M8 10L8 14',
+    'M16 18L16 22',
+  ]);
+  static const network = MacPoolIconData([
+    'M17 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1Z',
+    'M3 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1Z',
+    'M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1Z',
+    'M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3',
+    'M12 12V8',
+  ]);
+  static const creditCard = MacPoolIconData([
+    'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z',
+    'M2 10L22 10',
+  ]);
+  static const calendarDays = MacPoolIconData([
+    'M8 2v4',
+    'M16 2v4',
+    'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z',
+    'M3 10h18',
+    'M8 14h.01',
+    'M12 14h.01',
+    'M16 14h.01',
+    'M8 18h.01',
+    'M12 18h.01',
+    'M16 18h.01',
+  ]);
+  static const keyRound = MacPoolIconData([
+    'M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z',
+    'M16 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0Z',
+  ]);
+  static const bellOff = MacPoolIconData([
+    'M10.268 21a2 2 0 0 0 3.464 0',
+    'M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742',
+    'm2 2 20 20',
+    'M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05',
+  ]);
+  static const checkCheck = MacPoolIconData([
+    'M18 6 7 17l-5-5',
+    'm22 10-7.5 7.5L13 16',
+  ]);
+  static const sunMoon = MacPoolIconData([
+    'M12 2v2',
+    'M13 8.129A4 4 0 0 1 15.873 11',
+    'm19 5-1.256 1.256',
+    'M20 12h2',
+    'M9 8a5 5 0 1 0 7 7 7 7 0 1 1-7-7',
+  ]);
+  static const sun = MacPoolIconData([
+    'M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z',
+    'M12 2v2',
+    'M12 20v2',
+    'm4.93 4.93 1.41 1.41',
+    'm17.66 17.66 1.41 1.41',
+    'M2 12h2',
+    'M20 12h2',
+    'm6.34 17.66-1.41 1.41',
+    'm19.07 4.93-1.41 1.41',
+  ]);
+  static const moon = MacPoolIconData([
+    'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
+  ]);
+  static const codeXml = MacPoolIconData([
+    'm18 16 4-4-4-4',
+    'm6 8-4 4 4 4',
+    'm14.5 4-5 16',
+  ]);
+  static const download = MacPoolIconData([
+    'M12 15V3',
+    'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
+    'm7 10 5 5 5-5',
+  ]);
+
+  /// Every icon above, for tests.
+  static const all = [
+    monitor, monitorUp, bell, circleHelp, settings, settings2, arrowUpRight,
+    arrowRight, chevronsUpDown, refreshCw, zap, loaderCircle, lockKeyhole,
+    clock3, cloudOff, triangleAlert, info, x, globe, languages, logOut, plus,
+    circleAlert, ellipsis, arrowLeftRight, check, shoppingBag, circleCheck,
+    chevronDown, copy, ticket, arrowLeft, chevronRight, eye, eyeOff,
+    userRound, slidersHorizontal, network, creditCard, calendarDays,
+    keyRound, bellOff, checkCheck, sunMoon, sun, moon, codeXml, download,
+  ];
 }
 
 final _cache = <MacPoolIconData, Path>{};

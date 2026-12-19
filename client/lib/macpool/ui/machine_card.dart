@@ -8,6 +8,7 @@ import 'format.dart';
 import 'icons.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'traffic_purchase.dart';
 import 'widgets.dart';
 
 // One machine of the list (design B1). What can be done with the machine
@@ -35,7 +36,7 @@ class MachineCard extends StatelessWidget {
     this.progress,
     this.onDismissProgress,
     this.primaryConnect = true,
-    this.canBuyTraffic = false,
+    this.offer,
     this.onBuyTraffic,
     this.onOpenDetails,
   });
@@ -53,13 +54,14 @@ class MachineCard extends StatelessWidget {
   /// connect); the others use the soft style.
   final bool primaryConnect;
 
-  /// Payment methods exist for this machine's packs.
-  final bool canBuyTraffic;
+  /// What can be bought for this machine
+  /// ([TrafficPurchaseController.offerFor]). Null: no way to buy.
+  final PackOffer? offer;
   final OrderCallback onConnect;
   final OrderCallback onUseOtherTool;
   final AccelerationCallback onToggleAcceleration;
 
-  /// Buying traffic is not part of this screen; null shows it disabled.
+  /// Opens the buy page. Null: no way to buy.
   final OrderCallback? onBuyTraffic;
 
   /// Opens the detail page (the name and the chevron button). Null: no
@@ -448,13 +450,20 @@ class MachineCard extends StatelessWidget {
       ));
     }
 
-    if (view.offerPacks && canBuyTraffic) {
-      final buy = onBuyTraffic;
+    // Buying: a link while traffic remains, the main action once it is
+    // used up. Shown only when buying is possible now; why it is not is
+    // said on the detail page.
+    final o = offer;
+    final buy = onBuyTraffic;
+    final entryState = o == null ? null : buyEntryOf(o, entry);
+    final canBuy = buy != null && (entryState?.enabled ?? false);
+    if (canBuy && !entryState!.emphasised) {
       left.add(MpButton(
+        key: ValueKey('macpool-buy-${order.id}'),
         kind: ButtonKind.text,
         label: s[S.buyTraffic],
         icon: MacPoolIcons.shoppingBag,
-        onPressed: buy == null || stale ? null : () => buy(order),
+        onPressed: () => buy(order),
       ));
     }
 
@@ -490,6 +499,23 @@ class MachineCard extends StatelessWidget {
       case MachineStatus.unknownState:
       case MachineStatus.notAMachine:
         break;
+    }
+    if (canBuy && entryState!.emphasised) {
+      right = MpButton(
+        key: ValueKey('macpool-buy-${order.id}'),
+        label: s[S.buyTraffic],
+        icon: MacPoolIcons.shoppingBag,
+        onPressed: () => buy(order),
+      );
+      if (view.otherTools != OtherTools.none) {
+        left.add(MpButton(
+          key: ValueKey('macpool-other-${order.id}'),
+          kind: ButtonKind.text,
+          label: s[S.useOtherTool],
+          trailingIcon: MacPoolIcons.arrowRight,
+          onPressed: () => onUseOtherTool(order),
+        ));
+      }
     }
     if (right == null && view.otherTools != OtherTools.none) {
       right = MpButton(

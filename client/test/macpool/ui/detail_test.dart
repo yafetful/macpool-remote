@@ -263,7 +263,7 @@ void main() {
       await h.tearDown(tester);
     });
 
-    testWidgets('buying traffic: only offered when the view says so',
+    testWidgets('buying traffic follows the offer, not only an empty quota',
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final orders = [
@@ -272,21 +272,21 @@ void main() {
             hub: rdHubJson(traffic: traffic(100, 100, exhausted: true))),
         uiOrder(id: 'MP-OK', hub: rdHubJson(traffic: traffic(10, 100))),
       ];
-      final h = await signedIn(tester, orders: orders, buyTraffic: true);
+      final h = await signedIn(tester, orders: orders);
       await _open(tester, 'MP-OUT');
       expect(find.text(_zh[S.noteExhausted]), findsOneWidget);
+      // Used up: the main action.
+      expect(_btn(tester, 'macpool-detail-buy-MP-OUT').kind, ButtonKind.primary);
       await _tap(tester, _key('macpool-detail-buy-MP-OUT'));
-      expect(h.bought, ['MP-OUT']);
+      expect(_key('macpool-buy-page'), findsOneWidget);
+      await _tap(tester, _key('macpool-buy-back'));
       await _back(tester);
+      // Traffic left: still possible (the previous slice greyed it out).
       await _open(tester, 'MP-OK');
-      expect(_btn(tester, 'macpool-detail-buy-MP-OK').onPressed, isNull);
+      final ok = _btn(tester, 'macpool-detail-buy-MP-OK');
+      expect(ok.onPressed, isNotNull);
+      expect(ok.kind, ButtonKind.soft);
       await h.tearDown(tester);
-
-      // Without the host's callback it is disabled.
-      final h2 = await signedIn(tester, orders: orders);
-      await _open(tester, 'MP-OUT');
-      expect(_btn(tester, 'macpool-detail-buy-MP-OUT').onPressed, isNull);
-      await h2.tearDown(tester);
     });
 
     testWidgets('on hold: the reason, no access, no tools', (tester) async {

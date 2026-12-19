@@ -69,3 +69,32 @@ String formatBytes(int bytes) {
   if (bytes < _gib) return '${(bytes / _mib).round()} MB';
   return '${(bytes / _gib).toStringAsFixed(1)} GB';
 }
+
+/// An amount in integer minor units of [currency] ("US$11.90", "¥85.68",
+/// "12.50 EUR"). Two decimals, as the portal counts in cents.
+String formatMoney(int cents, String currency) {
+  final sign = cents < 0 ? '-' : '';
+  final a = cents.abs();
+  final v = '${a ~/ 100}.${(a % 100).toString().padLeft(2, '0')}';
+  return switch (currency.toUpperCase()) {
+    'USD' => '${sign}US\$$v',
+    'CNY' => '$sign¥$v',
+    'EUR' => '$sign€$v',
+    'GBP' => '$sign£$v',
+    'HKD' => '${sign}HK\$$v',
+    final c => '$sign$v $c',
+  };
+}
+
+/// A pack size: "50 GB" for whole GB (as packs are sold), else as
+/// [formatBytes].
+String formatPackBytes(int bytes) {
+  if (bytes > 0 && bytes % _gib == 0) return '${bytes ~/ _gib} GB';
+  return formatBytes(bytes);
+}
+
+/// Whole GB in [bytes], or null when it is not a whole number of GB.
+int? wholeGb(int? bytes) {
+  if (bytes == null || bytes <= 0 || bytes % _gib != 0) return null;
+  return bytes ~/ _gib;
+}

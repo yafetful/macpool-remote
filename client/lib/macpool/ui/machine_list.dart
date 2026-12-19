@@ -21,6 +21,7 @@ class MachineListPage extends StatelessWidget {
     required this.onUseOtherTool,
     required this.onToggleAcceleration,
     required this.onOpenPortal,
+    this.purchases,
     this.onOpenDetails,
     this.onBuyTraffic,
     this.notices = const [],
@@ -33,6 +34,9 @@ class MachineListPage extends StatelessWidget {
   final AccelerationCallback onToggleAcceleration;
   final VoidCallback onOpenPortal;
 
+  /// What can be bought per machine. Null: no buying entries.
+  final TrafficPurchaseController? purchases;
+
   /// Opens the machine's detail page. Null: no details entry.
   final OrderCallback? onOpenDetails;
   final OrderCallback? onBuyTraffic;
@@ -44,7 +48,7 @@ class MachineListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: machines,
+      listenable: Listenable.merge([machines, purchases]),
       builder: (context, _) {
         final m = machines;
         final n = now();
@@ -199,7 +203,7 @@ class MachineListPage extends StatelessWidget {
               progress: m.acceleration(e.id),
               onDismissProgress: () => m.dismissAcceleration(e.id),
               primaryConnect: e.id == firstConnectable,
-              canBuyTraffic: m.paymentMethodsForEntry(e).isNotEmpty,
+              offer: purchases?.offerFor(e.id),
               onConnect: onConnect,
               onUseOtherTool: onUseOtherTool,
               onToggleAcceleration: onToggleAcceleration,
@@ -310,10 +314,12 @@ class EmptyStateBlock extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(title, textAlign: TextAlign.center, style: text.title3),
-          const SizedBox(height: 12),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: text.callout.copyWith(color: t.textSecondary)),
+          if (body.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(body,
+                textAlign: TextAlign.center,
+                style: text.callout.copyWith(color: t.textSecondary)),
+          ],
           const SizedBox(height: 12 + 8),
           action,
         ],

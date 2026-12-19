@@ -47,6 +47,13 @@ enum ButtonKind {
 
   /// A text link in the secondary text colour.
   quiet,
+
+  /// Danger tint with danger text (`.btn.weak`): sign out.
+  weak,
+
+  /// Filled with the danger colour (`.btn.destructive`): confirm a
+  /// destructive action.
+  destructive,
 }
 
 enum ButtonSize { small, normal, large }
@@ -214,6 +221,13 @@ class MpButton extends StatelessWidget {
               bg = t.accentSoft;
               fg = t.accent;
               edge = hover || pressed ? t.accent : t.softEdge;
+            case ButtonKind.weak:
+              bg = t.dangerSoft;
+              fg = t.danger;
+              edge = hover || pressed ? t.danger : null;
+            case ButtonKind.destructive:
+              bg = hover || pressed ? t.dangerFillHover : t.dangerFill;
+              fg = t.onAccent;
             case ButtonKind.text:
             case ButtonKind.quiet:
               fg = t.accent;
@@ -1026,6 +1040,295 @@ class _MpOpenFailedNoteState extends State<MpOpenFailedNote> {
           Text(widget.url,
               style: context.mpText
                   .mono(MacPoolMetrics.textCaption, color: t.text)),
+        ],
+      ),
+    );
+  }
+}
+
+/// One choice of an [MpSegmented].
+class MpSegment<T> {
+  const MpSegment(this.value, this.label, {this.icon, this.key});
+
+  final T value;
+  final String label;
+  final MacPoolIconData? icon;
+  final Key? key;
+}
+
+/// `.seg`: a segmented control; the chosen segment is raised.
+class MpSegmented<T> extends StatelessWidget {
+  const MpSegmented({
+    super.key,
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+    this.semanticLabel,
+  });
+
+  final List<MpSegment<T>> segments;
+  final T value;
+  final ValueChanged<T>? onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final text = context.mpText;
+    return Semantics(
+      label: semanticLabel,
+      container: semanticLabel != null,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: t.fill,
+          borderRadius: BorderRadius.circular(MacPoolMetrics.radiusFull),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final seg in segments)
+              Semantics(
+                key: seg.key,
+                selected: seg.value == value,
+                inMutuallyExclusiveGroup: true,
+                child: MpPressable(
+                  semanticLabel: seg.label,
+                  onTap: onChanged == null
+                      ? null
+                      : () {
+                          if (seg.value != value) onChanged!(seg.value);
+                        },
+                  builder: (context, hover, pressed) {
+                    final chosen = seg.value == value;
+                    final color =
+                        chosen || hover ? t.text : t.textSecondary;
+                    return AnimatedContainer(
+                      duration: MacPoolMetrics.duration2,
+                      constraints: const BoxConstraints(minHeight: 28),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: chosen
+                            ? t.raise
+                            : hover
+                                ? t.hover
+                                : null,
+                        borderRadius:
+                            BorderRadius.circular(MacPoolMetrics.radiusFull),
+                        boxShadow: chosen ? t.elevThumb : null,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (seg.icon != null) ...[
+                            MacPoolIcon(seg.icon!, size: 14, color: color),
+                            const SizedBox(width: 4),
+                          ],
+                          ExcludeSemantics(
+                            child: Text(seg.label,
+                                maxLines: 1,
+                                style: text.footnote.copyWith(
+                                    color: color,
+                                    height: 1.35,
+                                    fontWeight: chosen
+                                        ? MacPoolMetrics.weightSemibold
+                                        : MacPoolMetrics.weightNormal)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// `.option`: a radio choice in a bordered row.
+class MpOption extends StatelessWidget {
+  const MpOption({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.label,
+    this.trailing,
+    this.semanticLabel,
+  });
+
+  final bool selected;
+  final VoidCallback? onTap;
+  final String label;
+  final String? trailing;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final text = context.mpText;
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: MpPressable(
+        onTap: onTap,
+        semanticLabel: semanticLabel ??
+            (trailing == null ? label : '$label, $trailing'),
+        builder: (context, hover, pressed) => AnimatedContainer(
+          duration: MacPoolMetrics.duration1,
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? t.accentSoft : t.raise,
+            borderRadius: BorderRadius.circular(MacPoolMetrics.radiusMd),
+            border: Border.all(
+                color: selected || hover ? t.accent : t.lineStrong,
+                width: selected ? 2 : 1),
+          ),
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: t.field,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: selected ? t.accent : t.lineStrong,
+                        width: selected ? 5 : 1),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(label,
+                    style: text.callout.copyWith(
+                        fontWeight: MacPoolMetrics.weightSemibold)),
+                const Spacer(),
+                if (trailing != null)
+                  Text(trailing!, style: text.callout),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.emblem`: an icon in a tinted circle.
+class MpEmblem extends StatelessWidget {
+  const MpEmblem(
+      {super.key, required this.icon, this.tone, this.size = 64, this.busy = false});
+
+  final MacPoolIconData icon;
+
+  /// Null: grey.
+  final Tone? tone;
+  final double size;
+
+  /// A turning spinner in place of the icon.
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final ink = tone?.ink(t) ?? t.textSecondary;
+    final iconSize = size >= 48 ? size / 2 : size * 0.5;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+          color: tone?.tint(t) ?? t.fill, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: busy
+          ? MpSpinner(size: iconSize, color: ink)
+          : MacPoolIcon(icon, size: iconSize, color: ink),
+    );
+  }
+}
+
+/// A row of a settings block: a title, a line under it and an action.
+class MpPrefRow extends StatelessWidget {
+  const MpPrefRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final text = context.mpText;
+    final label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title,
+            style: text.callout
+                .copyWith(fontWeight: MacPoolMetrics.weightSemibold)),
+        if (subtitle != null)
+          Text(subtitle!, style: text.footnote.copyWith(color: t.textSecondary)),
+      ],
+    );
+    if (trailing == null) return label;
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < 360) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [label, const SizedBox(height: 8), trailing!],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: label),
+          const SizedBox(width: 16),
+          trailing!,
+        ],
+      );
+    });
+  }
+}
+
+/// `.alertloader`: a placeholder for a line of a list while it loads.
+class MpLineSkeleton extends StatelessWidget {
+  const MpLineSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    Widget bar(double f, {Alignment a = Alignment.centerLeft}) => Align(
+          alignment: a,
+          child: FractionallySizedBox(
+            widthFactor: f,
+            child: Container(
+              height: 12,
+              decoration: BoxDecoration(
+                color: t.muted,
+                borderRadius: BorderRadius.circular(MacPoolMetrics.radiusFull),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(MacPoolMetrics.radiusMd),
+      ),
+      child: Column(
+        children: [
+          bar(0.8),
+          const SizedBox(height: 12),
+          bar(1),
+          const SizedBox(height: 12),
+          bar(0.52, a: Alignment.centerRight),
         ],
       ),
     );

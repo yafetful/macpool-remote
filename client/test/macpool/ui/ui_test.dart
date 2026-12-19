@@ -276,7 +276,8 @@ void main() {
       await _openMenu(tester, find.text(_zh[S.languageZh]));
       await tester.tap(find.text('English').last);
       await UiHarness.settle(tester);
-      expect(h.language.value, MacPoolLanguage.en);
+      expect(h.language, MacPoolLanguage.en);
+      expect(h.preferences.language, LanguageChoice.en);
       expect(find.text('Sign in to MacPool'), findsOneWidget);
       expect(find.text(_en[S.createAccount]), findsOneWidget);
       expect(find.text('登录 MacPool'), findsNothing);
@@ -549,6 +550,20 @@ void main() {
       final h = await signedIn(tester);
       await _openMenu(tester, find.byKey(const ValueKey('macpool-account')));
       await _tapText(tester, _zh[S.signOut]);
+      // Asks first; cancelling keeps the session.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('macpool-sign-out-dialog')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('macpool-sign-out-cancel')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(h.portal.count('POST /api/logout'), 0);
+      expect(h.session.isSignedIn, isTrue);
+      await _openMenu(tester, find.byKey(const ValueKey('macpool-account')));
+      await _tapText(tester, _zh[S.signOut]);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('macpool-sign-out-confirm')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await UiHarness.settle(tester);
       expect(h.portal.count('POST /api/logout'), 1);
       expect(h.session.isSignedIn, isFalse);
       expect(find.byKey(const ValueKey('macpool-sign-in')), findsOneWidget);
@@ -559,7 +574,14 @@ void main() {
       await useWindow(tester, MacPoolMetrics.designWindow);
       final h = await signedIn(tester);
       await _openMenu(tester, find.byKey(const ValueKey('macpool-account')));
-      await _tapText(tester, 'English');
+      await _tapText(tester, _zh[S.language]);
+      // The preferences of the settings page.
+      expect(find.byKey(const ValueKey('macpool-settings-preferences')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('macpool-language-en')));
+      await UiHarness.settle(tester);
+      await tester.tap(find.byKey(const ValueKey('macpool-nav-machines')));
+      await UiHarness.settle(tester);
       expect(find.text('My machines'), findsOneWidget);
       expect(find.text(_en[S.connect]), findsWidgets);
       await h.tearDown(tester);
@@ -631,43 +653,7 @@ void main() {
     });
 
     test('every icon and illustration path parses', () {
-      final icons = [
-        MacPoolIcons.monitor,
-        MacPoolIcons.monitorUp,
-        MacPoolIcons.bell,
-        MacPoolIcons.circleHelp,
-        MacPoolIcons.settings,
-        MacPoolIcons.settings2,
-        MacPoolIcons.arrowUpRight,
-        MacPoolIcons.arrowRight,
-        MacPoolIcons.chevronsUpDown,
-        MacPoolIcons.refreshCw,
-        MacPoolIcons.zap,
-        MacPoolIcons.loaderCircle,
-        MacPoolIcons.lockKeyhole,
-        MacPoolIcons.clock3,
-        MacPoolIcons.cloudOff,
-        MacPoolIcons.triangleAlert,
-        MacPoolIcons.info,
-        MacPoolIcons.x,
-        MacPoolIcons.globe,
-        MacPoolIcons.languages,
-        MacPoolIcons.logOut,
-        MacPoolIcons.plus,
-        MacPoolIcons.circleAlert,
-        MacPoolIcons.ellipsis,
-        MacPoolIcons.arrowLeftRight,
-        MacPoolIcons.check,
-        MacPoolIcons.shoppingBag,
-        MacPoolIcons.circleCheck,
-        MacPoolIcons.chevronDown,
-        MacPoolIcons.copy,
-        MacPoolIcons.ticket,
-        MacPoolIcons.arrowLeft,
-        MacPoolIcons.chevronRight,
-        MacPoolIcons.eye,
-        MacPoolIcons.eyeOff,
-      ];
+      const icons = MacPoolIcons.all;
       for (final icon in icons) {
         for (final d in icon.paths) {
           final b = parseSvgPath(d).getBounds();

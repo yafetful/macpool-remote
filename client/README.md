@@ -12,8 +12,9 @@ So far it holds three layers, with no calls into the RustDesk bridge yet:
    recommended polling intervals).
 2. The state layer, `lib/macpool/state/`, between the API layer and the UI (see below).
 3. The UI, `lib/macpool/ui/`: theme, strings, the sign-in screens, the machine list, a
-   machine's detail page and the acceleration confirmation, as plain widgets that are not yet
-   mounted in the RustDesk window (see below).
+   machine's detail page, the acceleration confirmation, buying traffic and waiting for the
+   payment, notifications, settings and about, as plain widgets that are not yet mounted in the
+   RustDesk window (see below).
 
 ## State layer
 
@@ -80,9 +81,11 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    there are no asset files.
 4. `widgets.dart`, `menus.dart`: buttons, badges, meter, notes, switch, spinner, blocks, rows of
    connection details (masked until revealed, with a copy button), pop-up menus.
-5. Screens: `startup.dart` (splash, "update required"), `sign_in.dart` (sign-in in the browser:
-   two actions, then the waiting view with the confirmation code), `shell.dart` (sidebar,
-   account menu with language and sign-out, "update available" and account notes, offline
+5. Screens and helpers: `dialogs.dart` (sign-out confirmation, notices), `portal_failure.dart`
+   (a portal page that could not be opened), `startup.dart` (splash, "update required"),
+   `sign_in.dart` (sign-in in the browser: two actions, then the waiting view with the
+   confirmation code), `shell.dart` (sidebar with the unread count, account menu with settings,
+   appearance, language, about and sign-out, "update available" and account notes, offline
    indicator), `machine_list.dart` and `machine_card.dart` (the list, its stale banner and the
    loading, empty and failed states; the card's name and chevron open the details),
    `machine_detail.dart` (one machine: why it cannot connect and what to do, acceleration and
@@ -90,14 +93,35 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    facts, and the portal pages for everything that stays on the web, with the typed failures
    of `PortalLinks`), `acceleration.dart` (the confirmation before switching acceleration;
    which variant is shown comes from the order's `rd_hub` only).
-6. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
-   screen, the sign-in screen or the shell from the `SessionController`, moves between the list
-   and a detail page (by order id, so the page follows list refreshes and says so when the order
-   has left the list), confirms acceleration switches and calls
-   `MachinesController.setAcceleration` itself, and opens portal pages through `PortalLinks`.
-   Everything else is a callback (`onConnect`, `onOpenPortal`, `onOpenDownload`, optional
-   `onAccelerationConfirmed`, `onBuyTraffic` and the entries of later screens). Mount it below a
-   `MaterialApp`; it brings its own theme.
+6. `traffic_purchase.dart`: buying traffic and waiting for the payment, one page per order.
+   What can be bought comes from `TrafficPurchaseController.offerFor()` only (packs and prices
+   from the order, integer cents, card and Alipay as offered, the Alipay amount marked as an
+   estimate until the payment carries the exact one); the "Buy data" entries of the card and
+   the detail page follow it (`buyEntryOf`: a link while traffic remains, the main action once
+   it is used up, a reason where buying is blocked, hidden while acceleration is off). The
+   waiting view follows `PurchaseProgress` (creating, waiting, browser not opened with the link
+   to copy, last check failed, timed out, confirmed, failed, rejected with a text per typed
+   error), with "pay another way", "I have paid, check now" and "stop waiting". An unpaid
+   payment found in the order is offered for continuing on the detail and the buy page. While
+   the list is stale, buying says it waits for the connection.
+7. `notifications_page.dart`: the notification list grouped by local day, unread marks, "mark
+   all read", an unread filter, the stale note and failed marks. The kinds the portal's
+   document lists are shown with their own text and, where the order is in the list, a link to
+   its detail page; any other kind is "view it on the web" (the portal's notifications page).
+8. `settings_page.dart`: the account (e-mail, billing and signed-in devices on the web, sign
+   out with confirmation), language and appearance (`preferences.dart`: follow the system or
+   choose, kept in the non-secret store and kept on sign-out), the host's network settings, and
+   About: version, "check for updates", the RustDesk version, the AGPL-3.0 licence, the link to
+   the source code and RustDesk's repository, and the third-party notices (`licenses.dart`).
+9. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
+   screen, the sign-in screen or the shell from the `SessionController` and keeps a stack of
+   pages per sidebar section (list, detail, buy, notifications, settings), by order id, so a
+   page follows list refreshes and says so when the order has left the list. It confirms
+   acceleration switches, opens portal pages through `PortalLinks` and takes language and
+   appearance from `MacPoolPreferences`. What only the host can do is a callback: `onConnect`,
+   `onOpenPortal`, `onOpenUrl` (downloads, source code), optional `onAccelerationConfirmed`,
+   `onOpenHelp` and `onNetworkSettings`. Mount it below a `MaterialApp`; it brings its own
+   theme.
 
 What can be done with a machine is taken from the API layer's `MachineView` only; the card
 and the detail page decide how it looks, not what is allowed. MacPool Remote connects only

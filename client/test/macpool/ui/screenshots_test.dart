@@ -172,7 +172,7 @@ Future<UiHarness> _signedOut(WidgetTester t, Brightness b, MacPoolLanguage l,
 Future<UiHarness> _signedIn(WidgetTester t, Brightness b, MacPoolLanguage l,
         {List<Map<String, dynamic>>? orders,
         void Function(FakePortal portal)? configure,
-        bool buyTraffic = false}) =>
+        bool networkSettings = false}) =>
     signedIn(t,
         brightness: b,
         language: l,
@@ -180,7 +180,7 @@ Future<UiHarness> _signedIn(WidgetTester t, Brightness b, MacPoolLanguage l,
         fonts: _fonts,
         boundaryKey: _shotKey,
         configure: configure,
-        buyTraffic: buyTraffic);
+        networkSettings: networkSettings);
 
 /// Connection details that look like real ones. All values are made up.
 const _access = {
@@ -242,10 +242,8 @@ Map<String, dynamic>? _recent(Map<String, dynamic>? hub) {
 /// Signed in with [orders] (the first is opened), on its detail page.
 Future<UiHarness> _detail(WidgetTester t, Brightness b, MacPoolLanguage l,
     List<Map<String, dynamic>> orders,
-    {void Function(FakePortal portal)? configure,
-    bool buyTraffic = false}) async {
-  final h = await _signedIn(t, b, l,
-      orders: orders, configure: configure, buyTraffic: buyTraffic);
+    {void Function(FakePortal portal)? configure}) async {
+  final h = await _signedIn(t, b, l, orders: orders, configure: configure);
   final id = orders.first['id'] as String;
   await t.tap(find.byKey(ValueKey('macpool-details-$id')));
   await UiHarness.settle(t);
@@ -272,7 +270,181 @@ Future<void> _tapOp(WidgetTester t, String op) async {
   await UiHarness.settle(t);
 }
 
+
+// Buying traffic, notifications, settings ---------------------------------
+
+const _buyId = 'MP-261218-8K2F';
+
+String _checkoutUrl(String id) => 'https://checkout.example.com/pay/$id';
+
+Map<String, dynamic> _createdJson(String id, String method, {int? charge}) => {
+      'order_id': _buyId,
+      'payment': {
+        'id': id,
+        'state': 'pending',
+        'amount_cents': 1190,
+        'currency': 'USD',
+        'method': method,
+        'charge_amount_cents': charge,
+        'charge_currency': charge == null ? null : 'CNY',
+        'url': _checkoutUrl(id),
+      },
+    };
+
+Map<String, dynamic> _paymentJson(String id, String method,
+        {String state = 'pending', int? charge}) =>
+    paymentJson(state: state)
+      ..['id'] = id
+      ..['order_id'] = _buyId
+      ..['amount_cents'] = 1190
+      ..['rd_bytes'] = 100 * kGib
+      ..['method'] = method
+      ..['charge_amount_cents'] = charge
+      ..['charge_currency'] = charge == null ? null : 'CNY'
+      ..['url'] = state == 'pending' ? _checkoutUrl(id) : null;
+
+/// Three packs as on the design.
+const _packs = [
+  {'gb': 100, 'cents': 1190},
+  {'gb': 200, 'cents': 2190},
+  {'gb': 500, 'cents': 4990},
+];
+
+Map<String, dynamic> _buyMachine(
+        {Map<String, dynamic>? trafficJson,
+        String zh = '大存储版',
+        String en = 'High storage',
+        List<Map<String, dynamic>> packs = _packs,
+        Map<String, dynamic>? pending}) =>
+    {
+      ..._machine(_buyId,
+          zh: zh,
+          en: en,
+          hub: rdHubJson(
+              traffic: trafficJson ?? traffic(62.8, 100), packs: packs)),
+      'pending_payment': pending,
+    };
+
+/// Signed in with [order], on its buy page (from the detail page).
+Future<UiHarness> _buy(WidgetTester t, Brightness b, MacPoolLanguage l,
+    {Map<String, dynamic>? order,
+    bool alipay = true,
+    void Function(FakePortal p)? configure}) async {
+  final o = order ?? _buyMachine();
+  final h = await _detail(t, b, l, [o], configure: (p) {
+    p.json('GET /api/plans', plansJson(alipay: alipay));
+    configure?.call(p);
+  });
+  await t.tap(find.byKey(ValueKey('macpool-detail-buy-${o['id']}')));
+  await UiHarness.settle(t);
+  return h;
+}
+
+/// On the buy page, paid with [method]; the payment pending.
+Future<UiHarness> _paying(WidgetTester t, Brightness b, MacPoolLanguage l,
+    {String method = 'card',
+    Map<String, dynamic>? order,
+    bool openBrowser = true,
+    void Function(FakePortal p)? configure}) async {
+  final charge = method == 'alipay' ? 8568 : null;
+  final h = await _buy(t, b, l, order: order, configure: (p) {
+    p.json('POST /api/orders/$_buyId/rd-traffic',
+        _createdJson('pay-1', method, charge: charge), 201);
+    p.json('GET /api/payments/pay-1',
+        _paymentJson('pay-1', method, charge: charge));
+    configure?.call(p);
+  });
+  h.openResult = openBrowser;
+  await t.tap(find.byKey(ValueKey('macpool-pay-$method')));
+  await UiHarness.settle(t);
+  return h;
+}
+
+void _notificationsConfig(FakePortal p) {
+  p.json('GET /api/me', meJson(unread: 3, displayName: 'Demo'));
+  p.json('GET /api/notifications', [
+    notificationJson(5, 'order_delivered',
+        data: {'order_id': 'MP-261218-8K2F'}),
+    notificationJson(4, 'rd_traffic_low',
+        ago: const Duration(minutes: 36),
+        data: {
+          'order_id': 'MP-261208-3P7M',
+          'used_bytes': (95.9 * kGib).round(),
+          'total_bytes': 100 * kGib,
+        }),
+    notificationJson(3, 'order_expiring',
+        ago: const Duration(hours: 2),
+        data: {
+          'order_id': 'MP-261120-6N9D',
+          'expires_at': iso(UiHarness.t0.add(const Duration(hours: 27))),
+        }),
+    notificationJson(2, 'rd_traffic_out',
+        read: true,
+        ago: const Duration(hours: 20),
+        data: {'order_id': 'MP-261201-7512', 'used_bytes': 1, 'total_bytes': 1}),
+    notificationJson(6, 'rd_traffic_added',
+        read: true,
+        ago: const Duration(hours: 22),
+        data: {
+          'order_id': 'MP-261201-7512',
+          'bytes': 100 * kGib,
+          'by': 'purchase'
+        }),
+    notificationJson(7, 'invoice_paid',
+        read: true, ago: const Duration(days: 3), data: {'amount': 1}),
+    notificationJson(1, 'client_signed_in',
+        read: true,
+        ago: const Duration(days: 5),
+        data: {
+          'device_name': 'Demo-MacBook',
+          'platform': 'macOS',
+          'version': '2.0.0'
+        }),
+    notificationJson(8, 'password_reset',
+        read: true,
+        ago: const Duration(days: 7),
+        data: {'order_id': 'MP-261218-8K2F'}),
+  ]);
+  p.json('POST /api/notifications/read', {'ok': true});
+}
+
+Future<UiHarness> _notifications(
+    WidgetTester t, Brightness b, MacPoolLanguage l,
+    {void Function(FakePortal p)? configure}) async {
+  final h = await _signedIn(t, b, l, configure: (p) {
+    _notificationsConfig(p);
+    configure?.call(p);
+  });
+  await t.tap(find.byKey(const ValueKey('macpool-nav-notifications')));
+  await UiHarness.settle(t);
+  return h;
+}
+
+Future<UiHarness> _settings(
+    WidgetTester t, Brightness b, MacPoolLanguage l, SettingsTab tab,
+    {void Function(FakePortal p)? configure,
+    bool networkSettings = false}) async {
+  final h = await _signedIn(t, b, l,
+      configure: configure, networkSettings: networkSettings);
+  await t.tap(find.byKey(const ValueKey('macpool-nav-settings')));
+  await UiHarness.settle(t);
+  if (tab != SettingsTab.account) {
+    await t.tap(find.byKey(ValueKey('macpool-settings-tab-${tab.name}')));
+    await UiHarness.settle(t);
+  }
+  return h;
+}
+
+Future<void> _openDialog(WidgetTester t, String key) async {
+  await t.tap(find.byKey(ValueKey(key)));
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 400));
+}
+
 const _tall = Size(1100, 1500);
+
+/// The payment pages are taller than the design's window.
+const _payment = Size(1100, 960);
 
 Future<UiHarness> _waiting(
     WidgetTester t, Brightness b, MacPoolLanguage l) async {
@@ -306,7 +478,7 @@ void main() {
     // Start-up.
     _screen('a1-splash', (t, b, l) async {
       final h = UiHarness();
-      h.language.value = l;
+      h.language = l;
       h.portal.standard();
       await t.pumpWidget(
           h.app(brightness: b, fonts: _fonts, boundaryKey: _shotKey));
@@ -476,8 +648,7 @@ void main() {
             [
               _machine('MP-261201-7512',
                   hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))
-            ],
-            buyTraffic: true),
+            ]),
         size: _tall,
         brightness: Brightness.values);
     _screen(
@@ -539,7 +710,7 @@ void main() {
                   state: 'grace',
                   expires: DateTime(2026, 12, 18, 18),
                   graceEnds: DateTime(2026, 12, 21, 18),
-                  hub: rdHubJson(traffic: traffic(62.8, 100)))
+                  hub: rdHubJson(traffic: traffic(62.8, 100), packs: const []))
             ]),
         size: _tall);
     _screen(
@@ -668,5 +839,270 @@ void main() {
             _machine('MP-261201-7512',
                 hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
         size: const Size(800, 600));
+    // Buying traffic (B5).
+    _screen('b5-buy', (t, b, l) => _buy(t, b, l),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('b5-buy-card-only', (t, b, l) => _buy(t, b, l, alipay: false));
+    _screen(
+        'b5-buy-used-up',
+        (t, b, l) => _buy(t, b, l,
+            order: _buyMachine(
+                zh: '标准版',
+                en: 'Standard',
+                trafficJson: traffic(100, 100, exhausted: true))),
+        brightness: Brightness.values);
+    _screen(
+        'b5-buy-no-traffic',
+        (t, b, l) => _buy(t, b, l,
+            order: _buyMachine(trafficJson: traffic(0, 0))));
+    _screen('b5-buy-pack-chosen', (t, b, l) async {
+      final h = await _buy(t, b, l);
+      await t.tap(find.byKey(const ValueKey('macpool-pack-200')));
+      await UiHarness.settle(t);
+      return h;
+    }, languages: MacPoolLanguage.values);
+    _screen(
+        'b5-buy-unpaid',
+        (t, b, l) => _buy(t, b, l,
+            order: _buyMachine(pending: {
+              'id': 'pay-1',
+              'url': _checkoutUrl('pay-1'),
+              'purpose': 'rd_traffic',
+              'amount_cents': 1190,
+              'currency': 'USD',
+              'rd_bytes': 100 * kGib,
+            })),
+        languages: MacPoolLanguage.values);
+    _screen('b5-detail-unpaid', (t, b, l) async {
+      final h = await _detail(t, b, l, [
+        _buyMachine(pending: {
+          'id': 'pay-1',
+          'url': _checkoutUrl('pay-1'),
+          'purpose': 'rd_traffic',
+          'amount_cents': 1190,
+          'currency': 'USD',
+          'rd_bytes': 100 * kGib,
+        })
+      ]);
+      return h;
+    }, size: _tall);
+    _screen('b5-buy-stale', (t, b, l) async {
+      final h = await _buy(t, b, l);
+      h.portal.on('GET /api/orders', networkDown);
+      h.portal.on('GET /api/me', networkDown);
+      h.portal.on('GET /api/plans', networkDown);
+      h.clock = h.clock.add(const Duration(minutes: 12));
+      h.machines.refresh().ignore();
+      await UiHarness.settle(t);
+      return h;
+    }, brightness: Brightness.values);
+    for (final (name, order, plansOpen) in [
+      ('grace', {
+        ..._machine(_buyId,
+            state: 'grace',
+            expires: DateTime(2026, 12, 18, 18),
+            graceEnds: DateTime(2026, 12, 21, 18),
+            hub: rdHubJson(traffic: traffic(62.8, 100), packs: const [])),
+      }, true),
+      ('no-packs', _buyMachine(packs: const []), true),
+      ('payments-closed', _buyMachine(), false),
+    ]) {
+      _screen('b5-blocked-$name', (t, b, l) async {
+        final h = await _buy(t, b, l);
+        // The order or the payment options change while the page is open.
+        h.portal.json('GET /api/orders', [order]);
+        h.portal.json('GET /api/plans', plansJson(open: plansOpen));
+        h.machines.refresh().ignore();
+        await UiHarness.settle(t);
+        return h;
+      }, languages: name == 'grace' ? MacPoolLanguage.values : const [MacPoolLanguage.zh]);
+    }
+    _screen('b5-buy-narrow', (t, b, l) => _buy(t, b, l),
+        size: const Size(800, 1100), brightness: Brightness.values);
+
+    // Waiting for the payment (B6).
+    _screen('b6-creating', (t, b, l) async {
+      final pending = Completer<http.Response>();
+      final h = await _buy(t, b, l, configure: (p) {
+        p.on('POST /api/orders/$_buyId/rd-traffic', (_) => pending.future);
+      });
+      h.cleanups.add(() => pending.complete(jsonResponse(
+          _createdJson('pay-1', 'alipay'), 201)));
+      await t.tap(find.byKey(const ValueKey('macpool-pay-alipay')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: _payment);
+    _screen('b6-waiting-card', (t, b, l) => _paying(t, b, l),
+        brightness: Brightness.values, languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-waiting-alipay', (t, b, l) => _paying(t, b, l, method: 'alipay'),
+        languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-check-failed', (t, b, l) async {
+      final h = await _paying(t, b, l);
+      h.portal.on('GET /api/payments/pay-1', networkDown);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, brightness: Brightness.values, size: _payment);
+    _screen('b6-browser-not-opened', (t, b, l) => _paying(t, b, l, openBrowser: false),
+        languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-timed-out', (t, b, l) async {
+      final h = await _paying(t, b, l);
+      await h.elapse(t, const Duration(minutes: 10));
+      return h;
+    }, languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-confirmed', (t, b, l) async {
+      final h = await _paying(t, b, l,
+          order: _buyMachine(
+              zh: '标准版',
+              en: 'Standard',
+              trafficJson: traffic(100, 100, exhausted: true)));
+      h.portal.json('GET /api/payments/pay-1',
+          _paymentJson('pay-1', 'card', state: 'confirmed'));
+      h.portal.json('GET /api/orders', [
+        _buyMachine(zh: '标准版', en: 'Standard', trafficJson: traffic(100, 200))
+      ]);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, brightness: Brightness.values, languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-failed', (t, b, l) async {
+      final h = await _paying(t, b, l);
+      h.portal.json('GET /api/payments/pay-1',
+          _paymentJson('pay-1', 'card', state: 'failed'));
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, size: _payment);
+    _screen('b6-rejected', (t, b, l) async {
+      final h = await _buy(t, b, l, configure: (p) {
+        p.on('POST /api/orders/$_buyId/rd-traffic',
+            (_) => errorResponse(502, 'payment_provider_error'));
+      });
+      await t.tap(find.byKey(const ValueKey('macpool-pay-card')));
+      await UiHarness.settle(t);
+      return h;
+    }, languages: MacPoolLanguage.values, size: _payment);
+    _screen('b6-rejected-network', (t, b, l) async {
+      final h = await _buy(t, b, l, configure: (p) {
+        p.on('POST /api/orders/$_buyId/rd-traffic', networkDown);
+      });
+      await t.tap(find.byKey(const ValueKey('macpool-pay-card')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: _payment);
+    _screen('b6-detail-waiting', (t, b, l) async {
+      final h = await _paying(t, b, l);
+      await t.tap(find.byKey(const ValueKey('macpool-pay-later')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: _tall);
+    _screen('b6-narrow', (t, b, l) => _paying(t, b, l, method: 'alipay'),
+        size: const Size(800, 900), brightness: Brightness.values);
+
+    // Notifications (C1).
+    _screen('c1-notifications', _notifications,
+        size: const Size(1100, 1100),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen('c1-unread', (t, b, l) async {
+      final h = await _notifications(t, b, l);
+      await t.tap(find.byKey(const ValueKey('macpool-filter-unread')));
+      await UiHarness.settle(t);
+      return h;
+    });
+    _screen('c1-loading', (t, b, l) async {
+      final pending = Completer<http.Response>();
+      final h = await _notifications(t, b, l, configure: (p) {
+        p.on('GET /api/notifications', (_) => pending.future);
+      });
+      h.cleanups.add(() => pending.complete(jsonResponse([])));
+      return h;
+    });
+    _screen('c1-empty', (t, b, l) => _notifications(t, b, l, configure: (p) {
+          p.json('GET /api/me', meJson(displayName: 'Demo'));
+          p.json('GET /api/notifications', []);
+        }), brightness: Brightness.values);
+    _screen('c1-failed', (t, b, l) => _notifications(t, b, l, configure: (p) {
+          p.on('GET /api/notifications', networkDown);
+        }));
+    _screen('c1-stale', (t, b, l) async {
+      final h = await _notifications(t, b, l);
+      h.portal.on('GET /api/notifications', gatewayDown);
+      h.clock = h.clock.add(const Duration(minutes: 12));
+      h.notifications.load().ignore();
+      await UiHarness.settle(t);
+      return h;
+    }, size: const Size(1100, 1100), brightness: Brightness.values);
+    _screen('c1-mark-failed', (t, b, l) async {
+      final h = await _notifications(t, b, l, configure: (p) {
+        p.on('POST /api/notifications/read', networkDown);
+      });
+      await t.tap(find.byKey(const ValueKey('macpool-mark-all-read')));
+      await UiHarness.settle(t);
+      return h;
+    });
+    _screen('c1-narrow', _notifications,
+        size: const Size(800, 1100), brightness: Brightness.values);
+
+    // Settings (C2).
+    _screen('c2-account', (t, b, l) => _settings(t, b, l, SettingsTab.account),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('c2-preferences',
+        (t, b, l) => _settings(t, b, l, SettingsTab.preferences),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('c2-network', (t, b, l) => _settings(t, b, l, SettingsTab.network),
+        languages: MacPoolLanguage.values);
+    _screen('c2-network-available',
+        (t, b, l) => _settings(t, b, l, SettingsTab.network,
+            networkSettings: true));
+    _screen('c2-sign-out', (t, b, l) async {
+      final h = await _settings(t, b, l, SettingsTab.account);
+      await _openDialog(t, 'macpool-settings-sign-out');
+      return h;
+    }, brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('c2-account-portal-offline', (t, b, l) async {
+      final h = await _settings(t, b, l, SettingsTab.account,
+          configure: (p) => p.on('POST /api/client/web-link', networkDown));
+      await t.tap(find.byKey(const ValueKey('macpool-settings-devices')));
+      await UiHarness.settle(t);
+      return h;
+    });
+    _screen('c2-account-menu', (t, b, l) async {
+      final h = await _signedIn(t, b, l);
+      await t.tap(find.byKey(const ValueKey('macpool-account')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      return h;
+    }, languages: MacPoolLanguage.values);
+    _screen('c2-narrow', (t, b, l) => _settings(t, b, l, SettingsTab.account),
+        size: const Size(800, 900), brightness: Brightness.values);
+
+    // About (C3).
+    _screen('c3-about', (t, b, l) => _settings(t, b, l, SettingsTab.about),
+        size: const Size(1100, 1000),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen('c3-update-available', (t, b, l) {
+      return _settings(t, b, l, SettingsTab.about, configure: (p) {
+        p.json('GET /api/client/config', configJson(latest: '2.1.0'));
+      });
+    }, size: const Size(1100, 1000));
+    _screen('c3-latest', (t, b, l) async {
+      final h = await _settings(t, b, l, SettingsTab.about);
+      await t.tap(find.byKey(const ValueKey('macpool-about-check')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: const Size(1100, 1000));
+    _screen('c3-check-failed', (t, b, l) async {
+      final h = await _settings(t, b, l, SettingsTab.about);
+      h.portal.on('GET /api/client/config', networkDown);
+      await t.tap(find.byKey(const ValueKey('macpool-about-check')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: const Size(1100, 1000), languages: MacPoolLanguage.values);
+    _screen('c3-notices', (t, b, l) async {
+      final h = await _settings(t, b, l, SettingsTab.about);
+      await _openDialog(t, 'macpool-about-notices');
+      return h;
+    }, size: const Size(1100, 1100), brightness: Brightness.values);
+    _screen('c3-narrow', (t, b, l) => _settings(t, b, l, SettingsTab.about),
+        size: const Size(800, 1100), brightness: Brightness.values);
   });
 }
