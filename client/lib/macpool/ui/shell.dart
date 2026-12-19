@@ -27,6 +27,7 @@ class AppShell extends StatefulWidget {
     this.onOpenHelp,
     this.onOpenSettings,
     this.topInset = 0,
+    this.pageKey,
   });
 
   final SessionController session;
@@ -42,6 +43,9 @@ class AppShell extends StatefulWidget {
 
   /// Room left at the top for the window's own controls.
   final double topInset;
+
+  /// Identifies the page: a new key starts it scrolled to the top.
+  final Key? pageKey;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -79,6 +83,7 @@ class _AppShellState extends State<AppShell> {
                   child: Padding(
                     padding: EdgeInsets.only(top: widget.topInset),
                     child: SingleChildScrollView(
+                      key: widget.pageKey,
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 1140),

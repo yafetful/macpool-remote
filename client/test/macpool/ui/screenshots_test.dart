@@ -144,10 +144,17 @@ void _screen(
     for (final l in languages) {
       final file = '$name-${l.name}-${b.name}';
       testWidgets(file, (tester) async {
-        await _window(tester, size);
-        final h = await setup(tester, b, l);
-        await _capture(tester, file);
-        await h.tearDown(tester);
+        // Tests draw shadows without blur; draw them as the app does, and
+        // switch back before the test ends (the framework checks).
+        debugDisableShadows = false;
+        try {
+          await _window(tester, size);
+          final h = await setup(tester, b, l);
+          await _capture(tester, file);
+          await h.tearDown(tester);
+        } finally {
+          debugDisableShadows = true;
+        }
       });
     }
   }
@@ -164,14 +171,108 @@ Future<UiHarness> _signedOut(WidgetTester t, Brightness b, MacPoolLanguage l,
 
 Future<UiHarness> _signedIn(WidgetTester t, Brightness b, MacPoolLanguage l,
         {List<Map<String, dynamic>>? orders,
-        void Function(FakePortal portal)? configure}) =>
+        void Function(FakePortal portal)? configure,
+        bool buyTraffic = false}) =>
     signedIn(t,
         brightness: b,
         language: l,
         orders: orders,
         fonts: _fonts,
         boundaryKey: _shotKey,
-        configure: configure);
+        configure: configure,
+        buyTraffic: buyTraffic);
+
+/// Connection details that look like real ones. All values are made up.
+const _access = {
+  'username': 'macpool',
+  'password': 'Demo-Pass-1234',
+  'remote_password': 'Demo-Remote-77',
+  'rustdesk_id': '128 507 336',
+  'uu_device_code': '601 287 945',
+};
+
+Map<String, dynamic> _machine(String id,
+        {Map<String, dynamic>? hub,
+        bool withHub = true,
+        String zh = '大存储版',
+        String en = 'High storage',
+        String state = 'active',
+        String termUnit = 'month',
+        DateTime? expires,
+        DateTime? graceEnds,
+        bool noTerm = false,
+        bool onHold = false,
+        String? holdReason,
+        bool moving = false,
+        bool withAccess = true,
+        String? presence = 'online'}) =>
+    uiOrder(
+      id: id,
+      zh: zh,
+      en: en,
+      state: state,
+      termUnit: termUnit,
+      expires: noTerm ? null : expires ?? DateTime(2027, 1, 18, 18),
+      graceEnds: noTerm ? null : graceEnds ?? DateTime(2027, 1, 21, 18),
+      onHold: onHold,
+      holdReason: holdReason,
+      moving: moving,
+      withAccess: withAccess,
+      access: _access,
+      withHub: withHub,
+      hub: _recent(hub),
+      presence: presence,
+      lastSeen: UiHarness.t0.subtract(const Duration(minutes: 2)),
+    );
+
+/// [hub] with its traffic counted two minutes before the screenshot's
+/// clock.
+Map<String, dynamic>? _recent(Map<String, dynamic>? hub) {
+  final t = hub?['traffic'];
+  if (t is! Map<String, dynamic>) return hub;
+  return {
+    ...hub!,
+    'traffic': {
+      ...t,
+      'as_of': iso(UiHarness.t0.subtract(const Duration(minutes: 2))),
+    },
+  };
+}
+
+/// Signed in with [orders] (the first is opened), on its detail page.
+Future<UiHarness> _detail(WidgetTester t, Brightness b, MacPoolLanguage l,
+    List<Map<String, dynamic>> orders,
+    {void Function(FakePortal portal)? configure,
+    bool buyTraffic = false}) async {
+  final h = await _signedIn(t, b, l,
+      orders: orders, configure: configure, buyTraffic: buyTraffic);
+  final id = orders.first['id'] as String;
+  await t.tap(find.byKey(ValueKey('macpool-details-$id')));
+  await UiHarness.settle(t);
+  return h;
+}
+
+/// Opens the acceleration confirmation of the detail page.
+Future<UiHarness> _dialog(WidgetTester t, Brightness b, MacPoolLanguage l,
+    Map<String, dynamic> order,
+    {void Function(FakePortal portal)? configure}) async {
+  final h = await _detail(t, b, l, [order], configure: configure);
+  await t.tap(find.byKey(ValueKey('macpool-detail-accel-${order['id']}')));
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 400));
+  return h;
+}
+
+void _webLinkOk(FakePortal p) => p.json('POST /api/client/web-link',
+    {'url': '$kBase/api/client/web?code=x&next=y', 'expires_in': 60}, 201);
+
+/// Taps a portal entry of the detail page.
+Future<void> _tapOp(WidgetTester t, String op) async {
+  await t.tap(find.byKey(ValueKey('macpool-op-$op')));
+  await UiHarness.settle(t);
+}
+
+const _tall = Size(1100, 1500);
 
 Future<UiHarness> _waiting(
     WidgetTester t, Brightness b, MacPoolLanguage l) async {
@@ -312,5 +413,260 @@ void main() {
     });
     _screen('b1-machines-narrow', _signedIn,
         size: const Size(800, 600), brightness: Brightness.values);
+    // Machine detail.
+    final inUse = _machine('MP-261218-8K2F',
+        hub: rdHubJson(traffic: traffic(62.8, 100)));
+    _screen('b2-detail', (t, b, l) => _detail(t, b, l, [inUse]),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('b2-detail-full', (t, b, l) => _detail(t, b, l, [inUse]),
+        size: _tall,
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen('b2-detail-narrow', (t, b, l) => _detail(t, b, l, [inUse]),
+        size: const Size(800, 1300), brightness: Brightness.values);
+    _screen(
+        'b2-detail-low',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261208-3P7M',
+                  zh: '标准版',
+                  en: 'Standard',
+                  expires: UiHarness.t0.add(const Duration(hours: 27)),
+                  hub: rdHubJson(traffic: traffic(95.9, 100)))
+            ]),
+        size: _tall);
+    _screen(
+        'b2-detail-accel-off',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261210-5X2A',
+                  hub: rdHubJson(on: false, giftGb: 100, traffic: null))
+            ]),
+        size: _tall,
+        languages: MacPoolLanguage.values);
+    _screen('b2-detail-accel-off-revealed', (t, b, l) async {
+      final h = await _detail(t, b, l, [
+        _machine('MP-261210-5X2A',
+            hub: rdHubJson(on: false, traffic: traffic(62.8, 100)))
+      ]);
+      await t.tap(find
+          .descendant(
+              of: find.byKey(const ValueKey('macpool-tool-uu')),
+              matching: find.bySemanticsLabel(
+                  MacPoolStrings(l)[S.showPassword]))
+          .first);
+      await t.tap(find
+          .descendant(
+              of: find.byKey(const ValueKey('macpool-tool-rustdesk')),
+              matching: find.bySemanticsLabel(MacPoolStrings(l)
+                  .f(S.copyItem, {'item': MacPoolStrings(l)[S.remoteId]})))
+          .first);
+      await UiHarness.settle(t);
+      return h;
+    }, size: _tall, brightness: Brightness.values);
+    _screen(
+        'b2-detail-no-accel',
+        (t, b, l) =>
+            _detail(t, b, l, [_machine('MP-261205-7514', withHub: false)]),
+        size: _tall);
+    _screen(
+        'b2-detail-exhausted',
+        (t, b, l) => _detail(
+            t,
+            b,
+            l,
+            [
+              _machine('MP-261201-7512',
+                  hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))
+            ],
+            buyTraffic: true),
+        size: _tall,
+        brightness: Brightness.values);
+    _screen(
+        'b2-detail-no-traffic',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261215-8R13',
+                  zh: '标准版',
+                  en: 'Standard',
+                  termUnit: 'week',
+                  hub: rdHubJson(
+                      giftGb: 0, traffic: traffic(0, 0), packs: const []))
+            ]),
+        size: _tall);
+    _screen('b2-detail-switching', (t, b, l) async {
+      const id = 'MP-261210-5X2A';
+      final h = await _detail(t, b, l, [
+        _machine(id, hub: rdHubJson(on: false, giftGb: 100, traffic: null))
+      ]);
+      h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
+          202);
+      h.portal.json(
+          'GET /api/orders/$id',
+          _machine(id,
+              hub: rdHubJson(settled: false, traffic: traffic(0, 100))));
+      h.machines.setAcceleration(id, true).ignore();
+      await UiHarness.settle(t);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, size: _tall, languages: MacPoolLanguage.values);
+    _screen('b2-detail-settled', (t, b, l) async {
+      const id = 'MP-261210-5X2A';
+      final h = await _detail(t, b, l, [
+        _machine(id, hub: rdHubJson(on: false, giftGb: 100, traffic: null))
+      ]);
+      h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
+          202);
+      h.portal.json('GET /api/orders/$id',
+          _machine(id, hub: rdHubJson(traffic: traffic(0.2, 100))));
+      h.machines.setAcceleration(id, true).ignore();
+      await UiHarness.settle(t);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, size: _tall);
+    _screen('b2-detail-switch-failed', (t, b, l) async {
+      const id = 'MP-261125-7519';
+      final h = await _detail(t, b, l, [
+        _machine(id, hub: rdHubJson(traffic: traffic(30, 100)))
+      ]);
+      h.portal.on('POST /api/orders/$id/rd-hub',
+          (_) => errorResponse(409, 'order_ending'));
+      h.machines.setAcceleration(id, false).ignore();
+      await UiHarness.settle(t);
+      return h;
+    }, size: _tall);
+    _screen(
+        'b2-detail-grace',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261118-7518',
+                  state: 'grace',
+                  expires: DateTime(2026, 12, 18, 18),
+                  graceEnds: DateTime(2026, 12, 21, 18),
+                  hub: rdHubJson(traffic: traffic(62.8, 100)))
+            ]),
+        size: _tall);
+    _screen(
+        'b2-detail-on-hold',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261103-7517',
+                  onHold: true,
+                  holdReason: 'machine_unenrolled',
+                  presence: null)
+            ]),
+        size: _tall,
+        brightness: Brightness.values);
+    _screen('b2-detail-moving',
+        (t, b, l) => _detail(t, b, l, [_machine('MP-261102-7522', moving: true)]),
+        size: _tall);
+    _screen(
+        'b2-detail-queued',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261218-7523',
+                  state: 'queued',
+                  noTerm: true,
+                  withAccess: false,
+                  withHub: false,
+                  presence: null)
+            ]),
+        size: _tall);
+    _screen(
+        'b2-detail-ended',
+        (t, b, l) => _detail(t, b, l, [
+              _machine('MP-261001-7525',
+                  state: 'ended',
+                  expires: DateTime(2026, 11, 30, 18),
+                  graceEnds: DateTime(2026, 12, 3, 18),
+                  withAccess: false,
+                  withHub: false,
+                  presence: null)
+            ]),
+        size: _tall);
+    _screen('b2-detail-stale', (t, b, l) async {
+      final h = await _detail(t, b, l, [inUse]);
+      h.portal.on('GET /api/orders', networkDown);
+      h.portal.on('GET /api/me', networkDown);
+      h.portal.on('GET /api/plans', networkDown);
+      h.clock = h.clock.add(const Duration(minutes: 12));
+      h.machines.refresh().ignore();
+      await UiHarness.settle(t);
+      return h;
+    }, size: _tall, brightness: Brightness.values);
+    _screen('b2-detail-gone', (t, b, l) async {
+      final h = await _detail(t, b, l, [inUse]);
+      h.portal.json('GET /api/orders', []);
+      h.machines.refresh().ignore();
+      await UiHarness.settle(t);
+      return h;
+    });
+    _screen('b2-portal-offline', (t, b, l) async {
+      final h = await _detail(t, b, l, [inUse],
+          configure: (p) => p.on('POST /api/client/web-link', networkDown));
+      await _tapOp(t, 'ssh-key');
+      return h;
+    }, size: _tall, languages: MacPoolLanguage.values);
+    _screen('b2-portal-browser-failed', (t, b, l) async {
+      final h = await _detail(t, b, l, [inUse], configure: _webLinkOk);
+      h.openResult = false;
+      await t.tap(find.byKey(const ValueKey('macpool-op-renew')));
+      await UiHarness.settle(t);
+      return h;
+    }, size: _tall);
+    _screen('b2-portal-invalid', (t, b, l) async {
+      final h = await _detail(t, b, l, [inUse],
+          configure: (p) => p.on('POST /api/client/web-link',
+              (_) => errorResponse(422, 'invalid_path')));
+      await _tapOp(t, 'egress');
+      return h;
+    }, size: _tall);
+
+    // Acceleration confirmation.
+    _screen(
+        'b3-on-gift',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261210-5X2A',
+                hub: rdHubJson(on: false, giftGb: 100, traffic: null))),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b3-on-remaining',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261210-5X2A',
+                hub: rdHubJson(on: false, traffic: traffic(62.8, 100)))));
+    _screen(
+        'b3-on-no-traffic',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261215-8R13',
+                termUnit: 'week',
+                hub: rdHubJson(on: false, giftGb: 0, traffic: null))),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b3-on-cannot-buy',
+        (t, b, l) => _dialog(
+            t,
+            b,
+            l,
+            _machine('MP-261215-8R13',
+                termUnit: 'week',
+                hub: rdHubJson(on: false, giftGb: 0, traffic: null)),
+            configure: (p) => p.json('GET /api/plans', plansJson(open: false))));
+    _screen(
+        'b3-on-unmetered',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261210-5X2A', hub: rdHubJson(on: false, traffic: null))));
+    _screen(
+        'b3-off',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261218-8K2F', hub: rdHubJson(traffic: traffic(62.8, 100)))),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b3-off-exhausted',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261201-7512',
+                hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b3-off-narrow',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261201-7512',
+                hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
+        size: const Size(800, 600));
   });
 }

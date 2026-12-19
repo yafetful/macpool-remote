@@ -161,6 +161,23 @@ abstract final class MacPoolIcons {
     'M13 17v2',
     'M13 11v2',
   ]);
+  static const arrowLeft = MacPoolIconData([
+    'm12 19-7-7 7-7',
+    'M19 12H5',
+  ]);
+  static const chevronRight = MacPoolIconData([
+    'm9 18 6-6-6-6',
+  ]);
+  static const eye = MacPoolIconData([
+    'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0',
+    'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z',
+  ]);
+  static const eyeOff = MacPoolIconData([
+    'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49',
+    'M14.084 14.158a3 3 0 0 1-4.242-4.242',
+    'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143',
+    'm2 2 20 20',
+  ]);
 }
 
 final _cache = <MacPoolIconData, Path>{};

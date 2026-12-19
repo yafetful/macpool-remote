@@ -11,8 +11,9 @@ So far it holds three layers, with no calls into the RustDesk bridge yet:
    may do with a machine, which payment methods to offer and the estimated Alipay amount,
    recommended polling intervals).
 2. The state layer, `lib/macpool/state/`, between the API layer and the UI (see below).
-3. The first UI slice, `lib/macpool/ui/`: theme, strings, the sign-in screens and the machine
-   list, as plain widgets that are not yet mounted in the RustDesk window (see below).
+3. The UI, `lib/macpool/ui/`: theme, strings, the sign-in screens, the machine list, a
+   machine's detail page and the acceleration confirmation, as plain widgets that are not yet
+   mounted in the RustDesk window (see below).
 
 ## State layer
 
@@ -65,7 +66,7 @@ So far it holds three layers, with no calls into the RustDesk bridge yet:
 
 ## UI layer
 
-Plain Flutter widgets on top of the two controllers. They import nothing from the RustDesk app
+Plain Flutter widgets on top of the controllers. They import nothing from the RustDesk app
 (no `common.dart`, models or FFI) and run under `flutter test` on their own.
 
 1. `theme.dart`: the design tokens (colours for light and dark, radii, type scale, spacing,
@@ -77,25 +78,38 @@ Plain Flutter widgets on top of the two controllers. They import nothing from th
 3. `icons.dart`, `svg_path.dart`, `art.dart`: the design's line icons (Lucide, ISC License), the
    logo and the Mac mini illustration, drawn from their SVG path data with a small parser, so
    there are no asset files.
-4. `widgets.dart`, `menus.dart`: buttons, badges, meter, notes, switch, spinner, pop-up menus.
+4. `widgets.dart`, `menus.dart`: buttons, badges, meter, notes, switch, spinner, blocks, rows of
+   connection details (masked until revealed, with a copy button), pop-up menus.
 5. Screens: `startup.dart` (splash, "update required"), `sign_in.dart` (sign-in in the browser:
    two actions, then the waiting view with the confirmation code), `shell.dart` (sidebar,
    account menu with language and sign-out, "update available" and account notes, offline
    indicator), `machine_list.dart` and `machine_card.dart` (the list, its stale banner and the
-   loading, empty and failed states).
+   loading, empty and failed states; the card's name and chevron open the details),
+   `machine_detail.dart` (one machine: why it cannot connect and what to do, acceleration and
+   traffic, "use another tool" with UU Remote and official RustDesk, the Mac's login, the rental
+   facts, and the portal pages for everything that stays on the web, with the typed failures
+   of `PortalLinks`), `acceleration.dart` (the confirmation before switching acceleration;
+   which variant is shown comes from the order's `rd_hub` only).
 6. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
-   screen, the sign-in screen or the shell from the `SessionController`, and takes the two
-   controllers plus callbacks for everything outside these screens (`onConnect`,
-   `onUseOtherTool`, `onToggleAcceleration`, `onOpenPortal`, `onOpenDownload`, and optional
-   ones for later screens). Mount it below a `MaterialApp`; it brings its own theme.
+   screen, the sign-in screen or the shell from the `SessionController`, moves between the list
+   and a detail page (by order id, so the page follows list refreshes and says so when the order
+   has left the list), confirms acceleration switches and calls
+   `MachinesController.setAcceleration` itself, and opens portal pages through `PortalLinks`.
+   Everything else is a callback (`onConnect`, `onOpenPortal`, `onOpenDownload`, optional
+   `onAccelerationConfirmed`, `onBuyTraffic` and the entries of later screens). Mount it below a
+   `MaterialApp`; it brings its own theme.
 
 What can be done with a machine is taken from the API layer's `MachineView` only; the card
-decides how it looks, not what is allowed.
+and the detail page decide how it looks, not what is allowed. MacPool Remote connects only
+through the accelerated route (`canConnect`); the other tools are shown exactly as
+`otherTools` says. Passwords are masked until revealed and never put in semantics labels
+before that, in `toString()` or in logs.
 
 ### Screenshots
 
 `test/macpool/ui/screenshots_test.dart` renders every screen to PNG files for review, in light
-and dark, Chinese and English, at the design's window size (1100 x 720, written at 1.5x). It is
+and dark, Chinese and English, at the design's window size (1100 x 720, written at 1.5x; some
+detail pages taller, to show the whole page), dialogs included and with real shadows. It is
 skipped unless `MACPOOL_SHOT_DIR` is set. Real fonts are loaded from files given in
 `MACPOOL_SHOT_FONT_SANS`, `MACPOOL_SHOT_FONT_CJK` and `MACPOOL_SHOT_FONT_MONO`
 (comma-separated; `file.ttc#2` picks the third face of a font collection). Without them the

@@ -352,18 +352,22 @@ void main() {
       final h = await signedIn(tester);
       await tester.tap(
           find.byKey(const ValueKey('macpool-connect-MP-261218-8K2F')));
-      await tester.tap(
-          find.byKey(const ValueKey('macpool-other-MP-261205-7514')));
-      await tester
-          .tap(find.byKey(const ValueKey('macpool-accel-MP-261210-5X2A')));
-      await tester
-          .tap(find.byKey(const ValueKey('macpool-accel-MP-261208-3P7M')));
       await UiHarness.settle(tester);
       expect(h.connected, ['MP-261218-8K2F']);
-      expect(h.otherTools, ['MP-261205-7514']);
-      expect(h.toggles, [('MP-261210-5X2A', true), ('MP-261208-3P7M', false)]);
       await tester.tap(find.text(_zh[S.rentAMac]));
       expect(h.portalOpened, 1);
+      // The switch asks first; nothing is sent without confirming.
+      await tester
+          .tap(find.byKey(const ValueKey('macpool-accel-MP-261210-5X2A')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('macpool-accel-dialog')), findsOneWidget);
+      expect(h.portal.count('POST /api/orders/MP-261210-5X2A/rd-hub'), 0);
+      expect(h.toggles, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('macpool-accel-cancel')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('macpool-accel-dialog')), findsNothing);
       await h.tearDown(tester);
     });
 
@@ -659,6 +663,10 @@ void main() {
         MacPoolIcons.chevronDown,
         MacPoolIcons.copy,
         MacPoolIcons.ticket,
+        MacPoolIcons.arrowLeft,
+        MacPoolIcons.chevronRight,
+        MacPoolIcons.eye,
+        MacPoolIcons.eyeOff,
       ];
       for (final icon in icons) {
         for (final d in icon.paths) {

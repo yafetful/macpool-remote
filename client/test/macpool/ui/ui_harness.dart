@@ -31,6 +31,8 @@ Map<String, dynamic> uiOrder({
   bool reinstalling = false,
   bool moving = false,
   bool withAccess = true,
+  Map<String, dynamic>? access,
+  String? holdReason,
   bool withHub = true,
   Map<String, dynamic>? hub,
   String? presence = 'online',
@@ -39,6 +41,7 @@ Map<String, dynamic> uiOrder({
   final base = orderJson(
     id: id,
     state: state,
+    holdReason: holdReason,
     onHold: onHold,
     reconfiguring: reconfiguring,
     reinstalling: reinstalling,
@@ -52,6 +55,7 @@ Map<String, dynamic> uiOrder({
     'grace_ends_at': graceEnds == null ? null : iso(graceEnds),
     'ends_at': ends == null ? null : iso(ends),
     if (!withAccess) 'access': null,
+    if (withAccess && access != null) 'access': access,
     'rd_hub': withHub ? (hub ?? rdHubJson()) : null,
     'presence': presence == null
         ? null
@@ -86,15 +90,18 @@ class UiHarness {
       appVersion: appVersion,
       deviceName: 'Test-PC',
       platform: ClientPlatform.macOS,
-      openUrl: (u) async {
-        opened.add(u);
-        return openResult;
-      },
+      openUrl: _open,
       now: now,
       newPkce: () => Pkce.fromVerifier('v' * 64),
     );
     machines = MachinesController(
         api: api, session: session, storage: storage, now: now);
+    links = PortalLinks(api: api, session: session, openUrl: _open);
+  }
+
+  Future<bool> _open(Uri u) async {
+    opened.add(u);
+    return openResult;
   }
 
   /// A Saturday afternoon, local time.
@@ -108,6 +115,7 @@ class UiHarness {
   late final MacPoolApi api;
   late final SessionController session;
   late final MachinesController machines;
+  late final PortalLinks links;
 
   DateTime clock = t0;
   DateTime now() => clock;
@@ -117,10 +125,13 @@ class UiHarness {
 
   // What the callbacks received.
   final connected = <String>[];
-  final otherTools = <String>[];
   final toggles = <(String, bool)>[];
   final downloads = <String>[];
+  final bought = <String>[];
   var portalOpened = 0;
+
+  /// Whether the host offers buying traffic (the callback is non-null).
+  bool buyTraffic = false;
 
   final language = ValueNotifier(MacPoolLanguage.zh);
 
@@ -136,22 +147,23 @@ class UiHarness {
   }) =>
       MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: RepaintBoundary(
-          key: boundaryKey,
-          child: MacPoolRemoteHome(
+        // Around the Navigator, so that dialogs are in the screenshots.
+        builder: (context, child) =>
+            RepaintBoundary(key: boundaryKey, child: child),
+        home: MacPoolRemoteHome(
             session: session,
             machines: machines,
             language: language,
             brightness: brightness,
             fonts: fonts,
             now: now,
+            portalLinks: links,
             onConnect: (o) => connected.add(o.id),
-            onUseOtherTool: (o) => otherTools.add(o.id),
-            onToggleAcceleration: (o, on) => toggles.add((o.id, on)),
+            onAccelerationConfirmed: (o, on) => toggles.add((o.id, on)),
             onOpenPortal: () => portalOpened++,
             onOpenDownload: downloads.add,
+            onBuyTraffic: buyTraffic ? (o) => bought.add(o.id) : null,
           ),
-        ),
       );
 
   /// Shows the app and runs [SessionController.start].
@@ -187,6 +199,7 @@ class UiHarness {
     }
     await settle(tester);
     await tester.pumpWidget(const SizedBox());
+    links.dispose();
     machines.dispose();
     session.dispose();
     language.dispose();
@@ -350,8 +363,10 @@ Future<UiHarness> signedIn(
   Key? boundaryKey,
   MacPoolLanguage language = MacPoolLanguage.zh,
   void Function(FakePortal portal)? configure,
+  bool buyTraffic = false,
 }) async {
   final h = UiHarness();
+  h.buyTraffic = buyTraffic;
   h.language.value = language;
   h.portal.standard(orders: orders ?? mixedOrders(UiHarness.t0));
   h.portal.json('GET /api/me', meJson(displayName: 'Demo'));

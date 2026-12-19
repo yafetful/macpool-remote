@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
+import 'acceleration.dart';
 import 'art.dart';
 import 'format.dart';
 import 'icons.dart';
@@ -36,6 +37,7 @@ class MachineCard extends StatelessWidget {
     this.primaryConnect = true,
     this.canBuyTraffic = false,
     this.onBuyTraffic,
+    this.onOpenDetails,
   });
 
   final MachineEntry entry;
@@ -59,6 +61,10 @@ class MachineCard extends StatelessWidget {
 
   /// Buying traffic is not part of this screen; null shows it disabled.
   final OrderCallback? onBuyTraffic;
+
+  /// Opens the detail page (the name and the chevron button). Null: no
+  /// way to the details.
+  final OrderCallback? onOpenDetails;
 
   Order get order => entry.order;
   MachineView get view => entry.view;
@@ -112,54 +118,9 @@ class MachineCard extends StatelessWidget {
     );
   }
 
-  String _name(MacPoolStrings s) =>
-      order.planName.pick(zhFirst: s.isZh, fallback: order.plan);
+  String _name(MacPoolStrings s) => machineName(s, order);
 
-  bool get _expiringSoon {
-    final e = order.expiresAt;
-    return order.state == OrderState.active &&
-        e != null &&
-        e.difference(now) < kExpiringSoon;
-  }
-
-  (String, Tone) _badge(MacPoolStrings s) {
-    switch (view.status) {
-      case MachineStatus.moving:
-        return (s[S.badgeMoving], Tone.info);
-      case MachineStatus.onHold:
-        return (s[S.badgeOnHold], Tone.danger);
-      case MachineStatus.reconfiguring:
-        return order.reinstalling
-            ? (s[S.badgeReinstalling], Tone.info)
-            : (s[S.badgeReconfiguring], Tone.info);
-      case MachineStatus.queued:
-        return (s[S.badgeQueued], Tone.info);
-      case MachineStatus.provisioning:
-        return (s[S.badgeProvisioning], Tone.info);
-      case MachineStatus.unknownState:
-      case MachineStatus.notAMachine:
-        return (s[S.badgeUnknown], Tone.neutral);
-      case MachineStatus.history:
-        return switch (order.state) {
-          OrderState.cancelled => (s[S.badgeCancelled], Tone.neutral),
-          OrderState.refundPending => (s[S.badgeRefundPending], Tone.info),
-          _ => (s[S.badgeEnded], Tone.neutral),
-        };
-      case MachineStatus.noAccess:
-      case MachineStatus.noAcceleration:
-      case MachineStatus.accelerationOff:
-      case MachineStatus.switchingOn:
-      case MachineStatus.switchingOff:
-      case MachineStatus.canConnect:
-      case MachineStatus.trafficExhausted:
-        if (order.endsAt != null) return (s[S.badgeEnding], Tone.warning);
-        if (order.state == OrderState.grace) {
-          return (s[S.badgeGrace], Tone.warning);
-        }
-        if (_expiringSoon) return (s[S.badgeExpiring], Tone.warning);
-        return (s[S.badgeActive], Tone.success);
-    }
-  }
+  (String, Tone) _badge(MacPoolStrings s) => machineBadge(s, entry, now);
 
   Widget _unit(BuildContext context, (String, Tone) badge, bool faded) {
     final text = context.mpText;
@@ -172,10 +133,7 @@ class MachineCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_name(context.s),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.headline),
+              _nameLink(context),
               const SizedBox(height: 4),
               Text(order.id,
                   maxLines: 1,
@@ -188,6 +146,28 @@ class MachineCard extends StatelessWidget {
         const SizedBox(width: 12),
         MpBadge(label: badge.$1, tone: badge.$2),
       ],
+    );
+  }
+
+  Widget _nameLink(BuildContext context) {
+    final style = context.mpText.headline;
+    final open = onOpenDetails;
+    if (open == null) {
+      return Text(_name(context.s),
+          maxLines: 2, overflow: TextOverflow.ellipsis, style: style);
+    }
+    return MpPressable(
+      key: ValueKey('macpool-name-${order.id}'),
+      onTap: () => open(order),
+      semanticLabel: '${context.s[S.viewDetails]}: ${_name(context.s)}',
+      builder: (context, hover, pressed) => ExcludeSemantics(
+        child: Text(_name(context.s),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(
+                decoration: hover ? TextDecoration.underline : null,
+                decorationColor: style.color)),
+      ),
     );
   }
 
@@ -261,66 +241,7 @@ class MachineCard extends StatelessWidget {
     );
   }
 
-  /// The one key fact for the order's state, with its tone if not plain.
-  (String, Tone?)? _fact(MacPoolStrings s) {
-    String date(DateTime d) => formatDate(s, d, now);
-    switch (view.status) {
-      case MachineStatus.moving:
-        return (s[S.movingFact], null);
-      case MachineStatus.onHold:
-        return (s[S.holdFact], Tone.danger);
-      case MachineStatus.reconfiguring:
-        return (
-          order.reinstalling ? s[S.reinstallingFact] : s[S.reconfiguringFact],
-          null
-        );
-      case MachineStatus.queued:
-        return (s[S.queuedFact], null);
-      case MachineStatus.provisioning:
-        return (s[S.provisioningFact], null);
-      case MachineStatus.unknownState:
-      case MachineStatus.notAMachine:
-        return (s[S.unknownFact], null);
-      case MachineStatus.history:
-        final e = order.expiresAt;
-        return switch (order.state) {
-          OrderState.cancelled => (s[S.cancelledFact], null),
-          OrderState.refundPending => (s[S.refundFact], null),
-          _ => e == null ? null : (s.f(S.endedOn, {'date': date(e)}), null),
-        };
-      case MachineStatus.noAccess:
-      case MachineStatus.noAcceleration:
-      case MachineStatus.accelerationOff:
-      case MachineStatus.switchingOn:
-      case MachineStatus.switchingOff:
-      case MachineStatus.canConnect:
-      case MachineStatus.trafficExhausted:
-        final ends = order.endsAt;
-        if (ends != null) {
-          return (
-            s.f(S.endsAt, {'date': date(ends), 'time': formatTime(ends)}),
-            Tone.warning
-          );
-        }
-        if (order.state == OrderState.grace) {
-          final g = order.graceEndsAt ?? order.expiresAt;
-          if (g == null) return null;
-          return (
-            s.f(S.graceEndsAt, {'date': date(g), 'time': formatTime(g)}),
-            Tone.warning
-          );
-        }
-        final e = order.expiresAt;
-        if (e == null) return null;
-        if (_expiringSoon) {
-          return (
-            s.f(S.expiresAt, {'date': date(e), 'time': formatTime(e)}),
-            Tone.warning
-          );
-        }
-        return (s.f(S.expiresOn, {'date': date(e)}), null);
-    }
-  }
+  (String, Tone?)? _fact(MacPoolStrings s) => machineFact(s, entry, now);
 
   /// The acceleration part: state, traffic, progress of a switch.
   Widget? _flow(BuildContext context) {
@@ -455,10 +376,14 @@ class MachineCard extends StatelessWidget {
               color: t.warning, trailing: _dismiss(context)));
         case AccelerationPhase.failed:
           lines.add(line(
-              MacPoolIcons.circleAlert, _accelErrorText(s, p.error),
+              MacPoolIcons.circleAlert, accelerationErrorText(s, p.error),
               color: t.danger, trailing: _dismiss(context)));
         case AccelerationPhase.settled:
-          break;
+          lines.add(line(
+              MacPoolIcons.circleCheck,
+              p.targetOn ? s[S.settledOnShort] : s[S.settledOffShort],
+              color: t.success,
+              trailing: _dismiss(context)));
       }
     }
 
@@ -486,22 +411,6 @@ class MachineCard extends StatelessWidget {
       onPressed: cb,
     );
   }
-
-  static String _accelErrorText(MacPoolStrings s, AccelerationError? e) =>
-      switch (e) {
-        AccelerationError.alreadyOn => s[S.accelErrorAlreadyOn],
-        AccelerationError.notOn => s[S.accelErrorNotOn],
-        AccelerationError.unavailable => s[S.accelErrorUnavailable],
-        AccelerationError.machineNotInService => s[S.accelErrorNotInService],
-        AccelerationError.orderOnHold => s[S.accelErrorOnHold],
-        AccelerationError.orderEnding => s[S.accelErrorEnding],
-        AccelerationError.orderMoving => s[S.accelErrorMoving],
-        AccelerationError.accountSuspended => s[S.accelErrorSuspended],
-        AccelerationError.noSuchOrder => s[S.accelErrorNoSuchOrder],
-        AccelerationError.network => s[S.accelErrorNetwork],
-        AccelerationError.serviceUnavailable => s[S.accelErrorService],
-        _ => s[S.accelErrorOther],
-      };
 
   /// The toggle and buying on the left, the primary action on the right.
   Widget? _controls(BuildContext context) {
@@ -592,6 +501,24 @@ class MachineCard extends StatelessWidget {
       );
     }
 
+    final open = onOpenDetails;
+    if (open != null) {
+      final details = MpIconButton(
+        key: ValueKey('macpool-details-${order.id}'),
+        icon: MacPoolIcons.chevronRight,
+        label: '${s[S.viewDetails]}: ${_name(s)}',
+        filled: true,
+        size: 36,
+        onPressed: () => open(order),
+      );
+      right = right == null
+          ? details
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [right, const SizedBox(width: 8), details],
+            );
+    }
+
     if (left.isEmpty && right == null) return null;
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -611,5 +538,125 @@ class MachineCard extends StatelessWidget {
         if (right != null) right,
       ],
     );
+  }
+}
+
+/// The machine's name: the plan name in the UI language, else the plan
+/// code.
+String machineName(MacPoolStrings s, Order order) =>
+    order.planName.pick(zhFirst: s.isZh, fallback: order.plan);
+
+/// The term of an active order ends within [kExpiringSoon].
+bool isExpiringSoon(Order order, DateTime now) {
+  final e = order.expiresAt;
+  return order.state == OrderState.active &&
+      e != null &&
+      e.difference(now) < kExpiringSoon;
+}
+
+/// The status badge of a machine (card and detail page).
+(String, Tone) machineBadge(
+    MacPoolStrings s, MachineEntry entry, DateTime now) {
+  final order = entry.order;
+  final view = entry.view;
+  switch (view.status) {
+    case MachineStatus.moving:
+      return (s[S.badgeMoving], Tone.info);
+    case MachineStatus.onHold:
+      return (s[S.badgeOnHold], Tone.danger);
+    case MachineStatus.reconfiguring:
+      return order.reinstalling
+          ? (s[S.badgeReinstalling], Tone.info)
+          : (s[S.badgeReconfiguring], Tone.info);
+    case MachineStatus.queued:
+      return (s[S.badgeQueued], Tone.info);
+    case MachineStatus.provisioning:
+      return (s[S.badgeProvisioning], Tone.info);
+    case MachineStatus.unknownState:
+    case MachineStatus.notAMachine:
+      return (s[S.badgeUnknown], Tone.neutral);
+    case MachineStatus.history:
+      return switch (order.state) {
+        OrderState.cancelled => (s[S.badgeCancelled], Tone.neutral),
+        OrderState.refundPending => (s[S.badgeRefundPending], Tone.info),
+        _ => (s[S.badgeEnded], Tone.neutral),
+      };
+    case MachineStatus.noAccess:
+    case MachineStatus.noAcceleration:
+    case MachineStatus.accelerationOff:
+    case MachineStatus.switchingOn:
+    case MachineStatus.switchingOff:
+    case MachineStatus.canConnect:
+    case MachineStatus.trafficExhausted:
+      if (order.endsAt != null) return (s[S.badgeEnding], Tone.warning);
+      if (order.state == OrderState.grace) {
+        return (s[S.badgeGrace], Tone.warning);
+      }
+      if (isExpiringSoon(order, now)) return (s[S.badgeExpiring], Tone.warning);
+      return (s[S.badgeActive], Tone.success);
+  }
+}
+
+/// The one key fact for the order's state, with its tone if not plain.
+(String, Tone?)? machineFact(
+    MacPoolStrings s, MachineEntry entry, DateTime now) {
+  final order = entry.order;
+  final view = entry.view;
+  String date(DateTime d) => formatDate(s, d, now);
+  switch (view.status) {
+    case MachineStatus.moving:
+      return (s[S.movingFact], null);
+    case MachineStatus.onHold:
+      return (s[S.holdFact], Tone.danger);
+    case MachineStatus.reconfiguring:
+      return (
+        order.reinstalling ? s[S.reinstallingFact] : s[S.reconfiguringFact],
+        null
+      );
+    case MachineStatus.queued:
+      return (s[S.queuedFact], null);
+    case MachineStatus.provisioning:
+      return (s[S.provisioningFact], null);
+    case MachineStatus.unknownState:
+    case MachineStatus.notAMachine:
+      return (s[S.unknownFact], null);
+    case MachineStatus.history:
+      final e = order.expiresAt;
+      return switch (order.state) {
+        OrderState.cancelled => (s[S.cancelledFact], null),
+        OrderState.refundPending => (s[S.refundFact], null),
+        _ => e == null ? null : (s.f(S.endedOn, {'date': date(e)}), null),
+      };
+    case MachineStatus.noAccess:
+    case MachineStatus.noAcceleration:
+    case MachineStatus.accelerationOff:
+    case MachineStatus.switchingOn:
+    case MachineStatus.switchingOff:
+    case MachineStatus.canConnect:
+    case MachineStatus.trafficExhausted:
+      final ends = order.endsAt;
+      if (ends != null) {
+        return (
+          s.f(S.endsAt, {'date': date(ends), 'time': formatTime(ends)}),
+          Tone.warning
+        );
+      }
+      if (order.state == OrderState.grace) {
+        final g = order.graceEndsAt ?? order.expiresAt;
+        if (g == null) return null;
+        return (
+          s.f(S.graceEndsAt, {'date': date(g), 'time': formatTime(g)}),
+          Tone.warning
+        );
+      }
+      final e = order.expiresAt;
+      if (e == null) return null;
+      if (isExpiringSoon(order, now)) {
+        return (
+          s.f(S.expiresAt, {'date': date(e), 'time': formatTime(e)}),
+          Tone.warning
+        );
+      }
+      return (s.f(S.expiresOn, {'date': date(e)}), null);
   }
 }

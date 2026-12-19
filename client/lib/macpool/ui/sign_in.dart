@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
@@ -276,7 +275,7 @@ class _WaitingBox extends StatelessWidget {
         ],
         if (state.openFailed && url != null) ...[
           const SizedBox(height: 12),
-          _OpenFailed(url: url),
+          MpOpenFailedNote(url: url),
         ],
         const SizedBox(height: 16),
         Wrap(
@@ -327,48 +326,4 @@ class _WaitingBox extends StatelessWidget {
         ApiFailureKind.serviceUnavailable => s[S.checkFailedService],
         _ => e.isRateLimited ? s[S.checkFailedService] : s[S.checkFailedOther],
       };
-}
-
-/// The browser could not be opened: the address to copy.
-class _OpenFailed extends StatefulWidget {
-  const _OpenFailed({required this.url});
-
-  final String url;
-
-  @override
-  State<_OpenFailed> createState() => _OpenFailedState();
-}
-
-class _OpenFailedState extends State<_OpenFailed> {
-  bool _copied = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.s;
-    final t = context.mp;
-    return MpNote(
-      tone: Tone.warning,
-      icon: MacPoolIcons.triangleAlert,
-      actions: [
-        MpNoteAction(
-          label: _copied ? s[S.copied] : s[S.copy],
-          icon: _copied ? MacPoolIcons.check : MacPoolIcons.copy,
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: widget.url));
-            if (mounted) setState(() => _copied = true);
-          },
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(s[S.openFailed]),
-          const SizedBox(height: 4),
-          Text(widget.url,
-              style: context.mpText
-                  .mono(MacPoolMetrics.textCaption, color: t.text)),
-        ],
-      ),
-    );
-  }
 }

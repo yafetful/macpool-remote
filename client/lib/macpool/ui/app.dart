@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
+import 'acceleration.dart';
+import 'machine_detail.dart';
 import 'machine_list.dart';
 import 'shell.dart';
 import 'sign_in.dart';
@@ -14,20 +16,23 @@ import 'theme.dart';
 // The root of the MacPool UI: picks the splash, the "update required"
 // screen, the sign-in screen or the signed-in shell from the session.
 
-/// The MacPool screens for a [SessionController] and a
-/// [MachinesController]. Mount it below a [MaterialApp] (or any widget that
-/// provides a Navigator, Directionality and MediaQuery); it brings its own
-/// theme. Everything outside these screens is a callback.
+/// The MacPool screens for a [SessionController], a [MachinesController]
+/// and [PortalLinks]. Mount it below a [MaterialApp] (or any widget that
+/// provides a Navigator, Directionality, MediaQuery and Material
+/// localizations); it brings its own theme. It moves between the machine
+/// list and a machine's detail page itself, confirms acceleration switches
+/// and opens portal pages; everything else outside these screens is a
+/// callback.
 class MacPoolRemoteHome extends StatefulWidget {
   const MacPoolRemoteHome({
     super.key,
     required this.session,
     required this.machines,
+    required this.portalLinks,
     required this.onConnect,
-    required this.onUseOtherTool,
-    required this.onToggleAcceleration,
     required this.onOpenPortal,
     required this.onOpenDownload,
+    this.onAccelerationConfirmed,
     this.onBuyTraffic,
     this.onOpenNotifications,
     this.onOpenHelp,
@@ -43,22 +48,22 @@ class MacPoolRemoteHome extends StatefulWidget {
   final SessionController session;
   final MachinesController machines;
 
+  /// Opens the portal pages of the detail page (renew, reinstall, ...).
+  final PortalLinks portalLinks;
+
   /// Connect to a machine whose view says [MachineStatus.canConnect].
   final void Function(Order order) onConnect;
-
-  /// Show the "connect with other tools" details of a machine.
-  final void Function(Order order) onUseOtherTool;
-
-  /// The acceleration switch was flipped to [on]. The host confirms (the
-  /// switch restarts RustDesk on the Mac) and then calls
-  /// [MachinesController.setAcceleration].
-  final void Function(Order order, bool on) onToggleAcceleration;
 
   /// Open the portal (rent a Mac, choose a plan).
   final VoidCallback onOpenPortal;
 
-  /// Open the download page of a new version.
+  /// Open a download page: a new version of this app, or another tool
+  /// (UU Remote, official RustDesk).
   final void Function(String url) onOpenDownload;
+
+  /// Optional: the customer confirmed switching acceleration of [order] to
+  /// [on]; [MachinesController.setAcceleration] has been called.
+  final void Function(Order order, bool on)? onAccelerationConfirmed;
 
   /// Optional entries that belong to later screens. Null: shown but inert
   /// (buying traffic: disabled).
@@ -89,6 +94,41 @@ class MacPoolRemoteHome extends StatefulWidget {
 
 class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome> {
   ValueNotifier<MacPoolLanguage>? _ownLanguage;
+
+  /// The machine whose detail page is shown, for the session generation it
+  /// was opened in; null: the list.
+  String? _detailId;
+  int _detailGeneration = -1;
+  bool _focusOtherTools = false;
+
+  void _openDetail(Order order, {bool otherTools = false}) => setState(() {
+        _detailId = order.id;
+        _detailGeneration = widget.session.generation;
+        _focusOtherTools = otherTools;
+      });
+
+  void _closeDetail() => setState(() {
+        _detailId = null;
+        _focusOtherTools = false;
+      });
+
+  /// Confirms switching acceleration, then switches; progress and failures
+  /// show on the card and the detail page.
+  Future<void> _toggleAcceleration(
+      BuildContext context, Order order, bool on) async {
+    final machines = widget.machines;
+    final entry = machines.entry(order.id);
+    if (entry == null) return;
+    final confirmed = await showAccelerationDialog(
+      context,
+      order: entry.order,
+      on: on,
+      canBuy: canBuyTrafficFor(machines, entry),
+    );
+    if (!confirmed || !mounted) return;
+    unawaited(machines.setAcceleration(order.id, on));
+    widget.onAccelerationConfirmed?.call(entry.order, on);
+  }
 
   ValueNotifier<MacPoolLanguage> get _language =>
       widget.language ??
@@ -168,6 +208,9 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome> {
           onNetworkSettings: widget.onNetworkSettings,
         );
       case SessionStatus.signedIn:
+        // A detail page opened before signing out is not shown again.
+        final detailId =
+            _detailGeneration == session.generation ? _detailId : null;
         return AppShell(
           key: const ValueKey('macpool-shell'),
           session: session,
@@ -178,17 +221,39 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome> {
           onOpenHelp: widget.onOpenHelp,
           onOpenSettings: widget.onOpenSettings,
           topInset: widget.topInset,
+          pageKey: ValueKey(detailId == null
+              ? 'macpool-page-list'
+              : 'macpool-page-detail-$detailId'),
           page: (context, notices) => _RelativeTimeTicker(
-            builder: (context) => MachineListPage(
-              machines: widget.machines,
-              now: _now,
-              notices: notices,
-              onConnect: widget.onConnect,
-              onUseOtherTool: widget.onUseOtherTool,
-              onToggleAcceleration: widget.onToggleAcceleration,
-              onOpenPortal: widget.onOpenPortal,
-              onBuyTraffic: widget.onBuyTraffic,
-            ),
+            builder: (context) => detailId == null
+                ? MachineListPage(
+                    machines: widget.machines,
+                    now: _now,
+                    notices: notices,
+                    onConnect: widget.onConnect,
+                    onOpenDetails: _openDetail,
+                    onUseOtherTool: (o) => _openDetail(o, otherTools: true),
+                    onToggleAcceleration: (o, on) =>
+                        _toggleAcceleration(context, o, on),
+                    onOpenPortal: widget.onOpenPortal,
+                    onBuyTraffic: widget.onBuyTraffic,
+                  )
+                : MachineDetailPage(
+                    key: ValueKey('macpool-detail-$detailId'),
+                    orderId: detailId,
+                    machines: widget.machines,
+                    links: widget.portalLinks,
+                    now: _now,
+                    notices: notices,
+                    focusOtherTools: _focusOtherTools,
+                    toolDownloads: session.toolDownloads,
+                    onBack: _closeDetail,
+                    onConnect: widget.onConnect,
+                    onToggleAcceleration: (o, on) =>
+                        _toggleAcceleration(context, o, on),
+                    onOpenDownload: widget.onOpenDownload,
+                    onBuyTraffic: widget.onBuyTraffic,
+                  ),
           ),
         );
     }

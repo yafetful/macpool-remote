@@ -21,6 +21,7 @@ class MachineListPage extends StatelessWidget {
     required this.onUseOtherTool,
     required this.onToggleAcceleration,
     required this.onOpenPortal,
+    this.onOpenDetails,
     this.onBuyTraffic,
     this.notices = const [],
   });
@@ -31,6 +32,9 @@ class MachineListPage extends StatelessWidget {
   final OrderCallback onUseOtherTool;
   final AccelerationCallback onToggleAcceleration;
   final VoidCallback onOpenPortal;
+
+  /// Opens the machine's detail page. Null: no details entry.
+  final OrderCallback? onOpenDetails;
   final OrderCallback? onBuyTraffic;
 
   /// Notes from the shell (update available, account), shown under the
@@ -48,7 +52,7 @@ class MachineListPage extends StatelessWidget {
           _head(context, m, n),
           for (final notice in notices) notice,
           if (m.status == MachineListStatus.ready && m.isStale)
-            _staleBanner(context, m, n),
+            MachinesStaleBanner(machines: m, now: n),
           ..._body(context, m, n),
         ];
         return Column(
@@ -86,38 +90,9 @@ class MachineListPage extends StatelessWidget {
       counts = s.f(S.countsLine, {'active': '–', 'queued': '–', 'ended': '–'});
     }
 
-    final last = m.lastSuccessAt;
-    final failing = m.isStale && m.lastFailure != null;
-    Widget? refreshRow;
-    if (m.status != MachineListStatus.idle) {
-      final label = last == null
-          ? null
-          : s.f(m.isStale ? S.lastUpdatedAgo : S.updatedAgo,
-              {'ago': formatAgo(s, last, n)});
-      refreshRow = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (label != null)
-            Text(label,
-                key: const ValueKey('macpool-updated'),
-                style: text.footnote),
-          const SizedBox(width: 4),
-          MpIconButton(
-            key: const ValueKey('macpool-refresh'),
-            icon: MacPoolIcons.refreshCw,
-            label: m.refreshing
-                ? s[S.refreshing]
-                : failing
-                    ? s[S.retrying]
-                    : s[S.refresh],
-            busy: m.refreshing,
-            // While the portal cannot be reached the list retries on its
-            // own; the button shows that instead of offering a refresh.
-            onPressed: failing || m.refreshing ? null : () => m.refresh(),
-          ),
-        ],
-      );
-    }
+    final refreshRow = m.status == MachineListStatus.idle
+        ? null
+        : MachinesRefreshRow(machines: m, now: n);
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -156,41 +131,6 @@ class MachineListPage extends StatelessWidget {
     );
   }
 
-  Widget _staleBanner(BuildContext context, MachinesController m, DateTime n) {
-    final s = context.s;
-    final last = m.lastSuccessAt;
-    final failure = m.lastFailure;
-    final time = last == null ? '–' : formatMoment(s, last, n);
-    final title = failure == null
-        ? s.f(S.staleCachedTitle, {'time': time})
-        : s.f(S.staleTitle, {'time': time});
-    final reason = failure == null
-        ? null
-        : switch (failure.kind) {
-            ApiFailureKind.network => s[S.staleNetwork],
-            ApiFailureKind.serviceUnavailable => s[S.staleService],
-            _ => s[S.staleOther],
-          };
-    final text = context.mpText;
-    return KeyedSubtree(
-      key: const ValueKey('macpool-stale-banner'),
-      child: MpNote(
-        tone: failure == null ? Tone.info : Tone.warning,
-        icon: failure == null ? MacPoolIcons.info : MacPoolIcons.triangleAlert,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style: text.footnote.copyWith(
-                    color: DefaultTextStyle.of(context).style.color,
-                    fontWeight: MacPoolMetrics.weightSemibold)),
-            if (reason != null) Text(reason),
-          ],
-        ),
-      ),
-    );
-  }
-
   List<Widget> _body(BuildContext context, MachinesController m, DateTime n) {
     final s = context.s;
     switch (m.status) {
@@ -209,7 +149,7 @@ class MachineListPage extends StatelessWidget {
       case MachineListStatus.failed:
         final kind = m.lastFailure?.kind;
         return [
-          _EmptyBlock(
+          EmptyStateBlock(
             key: const ValueKey('macpool-load-failed'),
             icon: MacPoolIcons.cloudOff,
             title: s[S.errorTitle],
@@ -231,7 +171,7 @@ class MachineListPage extends StatelessWidget {
         final history = m.history;
         if (current.isEmpty && history.isEmpty) {
           return [
-            _EmptyBlock(
+            EmptyStateBlock(
               key: const ValueKey('macpool-empty'),
               icon: MacPoolIcons.monitor,
               title: s[S.emptyTitle],
@@ -264,6 +204,7 @@ class MachineListPage extends StatelessWidget {
               onUseOtherTool: onUseOtherTool,
               onToggleAcceleration: onToggleAcceleration,
               onBuyTraffic: onBuyTraffic,
+              onOpenDetails: onOpenDetails,
             );
         return [
           if (current.isNotEmpty) _Grid(children: [for (final e in current) card(e)]),
@@ -332,8 +273,8 @@ class _Grid extends StatelessWidget {
 
 /// `.empty`: a large centred block with an emblem, a title, a text and an
 /// action.
-class _EmptyBlock extends StatelessWidget {
-  const _EmptyBlock({
+class EmptyStateBlock extends StatelessWidget {
+  const EmptyStateBlock({
     super.key,
     required this.icon,
     required this.title,
@@ -376,6 +317,97 @@ class _EmptyBlock extends StatelessWidget {
           const SizedBox(height: 12 + 8),
           action,
         ],
+      ),
+    );
+  }
+}
+
+/// "Updated 2 minutes ago" and the refresh button (the list's head, the
+/// detail page's top bar).
+class MachinesRefreshRow extends StatelessWidget {
+  const MachinesRefreshRow(
+      {super.key, required this.machines, required this.now});
+
+  final MachinesController machines;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final m = machines;
+    final last = m.lastSuccessAt;
+    final failing = m.isStale && m.lastFailure != null;
+    final label = last == null
+        ? null
+        : s.f(m.isStale ? S.lastUpdatedAgo : S.updatedAgo,
+            {'ago': formatAgo(s, last, now)});
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (label != null)
+          Text(label,
+              key: const ValueKey('macpool-updated'),
+              style: context.mpText.footnote),
+        const SizedBox(width: 4),
+        MpIconButton(
+          key: const ValueKey('macpool-refresh'),
+          icon: MacPoolIcons.refreshCw,
+          label: m.refreshing
+              ? s[S.refreshing]
+              : failing
+                  ? s[S.retrying]
+                  : s[S.refresh],
+          busy: m.refreshing,
+          // While the portal cannot be reached the list retries on its own;
+          // the button shows that instead of offering a refresh.
+          onPressed: failing || m.refreshing ? null : () => m.refresh(),
+        ),
+      ],
+    );
+  }
+}
+
+/// The list is not from the last read: when it was read and why it could
+/// not be read since.
+class MachinesStaleBanner extends StatelessWidget {
+  const MachinesStaleBanner(
+      {super.key, required this.machines, required this.now});
+
+  final MachinesController machines;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final last = machines.lastSuccessAt;
+    final failure = machines.lastFailure;
+    final time = last == null ? '–' : formatMoment(s, last, now);
+    final title = failure == null
+        ? s.f(S.staleCachedTitle, {'time': time})
+        : s.f(S.staleTitle, {'time': time});
+    final reason = failure == null
+        ? null
+        : switch (failure.kind) {
+            ApiFailureKind.network => s[S.staleNetwork],
+            ApiFailureKind.serviceUnavailable => s[S.staleService],
+            _ => s[S.staleOther],
+          };
+    final text = context.mpText;
+    return KeyedSubtree(
+      key: const ValueKey('macpool-stale-banner'),
+      child: MpNote(
+        tone: failure == null ? Tone.info : Tone.warning,
+        icon: failure == null ? MacPoolIcons.info : MacPoolIcons.triangleAlert,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title,
+                style: text.footnote.copyWith(
+                    color: DefaultTextStyle.of(context).style.color,
+                    fontWeight: MacPoolMetrics.weightSemibold)),
+            if (reason != null) Text(reason),
+          ],
+        ),
       ),
     );
   }

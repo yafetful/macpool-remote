@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'icons.dart';
+import 'strings.dart';
 import 'theme.dart';
 
 // The design's small components: buttons, badges, meter, notes, switch,
@@ -136,6 +140,7 @@ class MpButton extends StatelessWidget {
     this.tooltip,
     this.expand = false,
     this.strongText = false,
+    this.danger = false,
   });
 
   final String label;
@@ -156,6 +161,9 @@ class MpButton extends StatelessWidget {
 
   /// Fill the available width.
   final bool expand;
+
+  /// Text links only: the danger colour (destructive actions).
+  final bool danger;
 
   bool get _isText => kind == ButtonKind.text || kind == ButtonKind.quiet;
 
@@ -185,6 +193,7 @@ class MpButton extends StatelessWidget {
         Color? edge;
         if (_isText) {
           fg = kind == ButtonKind.quiet && !hover ? t.textSecondary : t.accent;
+          if (danger) fg = t.danger;
           if (!enabled) fg = t.textTertiary;
         } else if (!enabled) {
           bg = t.fill;
@@ -380,9 +389,16 @@ class MpDot extends StatelessWidget {
 /// `.meter`: a 4px progress bar. [fraction] is clamped to 0..1.
 class MpMeter extends StatelessWidget {
   const MpMeter(
-      {super.key, required this.fraction, this.tone, this.semanticLabel});
+      {super.key,
+      required this.fraction,
+      this.tone,
+      this.semanticLabel,
+      this.height = 4});
 
   final double fraction;
+
+  /// 4px in cards, 8px for the traffic of the detail page (`.quota`).
+  final double height;
 
   /// Null: the accent colour.
   final Tone? tone;
@@ -396,7 +412,7 @@ class MpMeter extends StatelessWidget {
       label: semanticLabel,
       value: '${(f * 100).round()}%',
       child: Container(
-        height: 4,
+        height: height,
         decoration: BoxDecoration(
           color: t.fill,
           borderRadius: BorderRadius.circular(MacPoolMetrics.radiusFull),
@@ -439,6 +455,8 @@ class MpNote extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
+      // The text and a single action stay separate nodes.
+      explicitChildNodes: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -640,6 +658,375 @@ class MpSkeletonCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// `.block`: a rounded surface with a heading row and content.
+class MpBlock extends StatelessWidget {
+  const MpBlock({
+    super.key,
+    required this.title,
+    required this.children,
+    this.trailing,
+    this.gap = 12,
+  });
+
+  final String title;
+  final Widget? trailing;
+  final List<Widget> children;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: context.mpText.headline),
+    );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(MacPoolMetrics.radiusLg),
+      ),
+      child: DefaultTextStyle(
+        style: context.mpText.callout,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Row(
+                children: [
+                  Expanded(child: heading),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 12),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+            for (final c in children) ...[SizedBox(height: gap), c],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A thin separator line (`hr`).
+class MpSeparator extends StatelessWidget {
+  const MpSeparator({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(height: 1, color: context.mp.separator);
+}
+
+/// `.copy`: copies the value [read] returns and shows "Copied" for a
+/// moment. The value is read on the click only and never kept in the
+/// widget, its key or its semantics.
+class MpCopyButton extends StatefulWidget {
+  const MpCopyButton({
+    super.key,
+    required this.read,
+    required this.label,
+    this.enabled = true,
+  });
+
+  final String Function() read;
+
+  /// Accessible name, e.g. "Copy device code". Never the value.
+  final String label;
+  final bool enabled;
+
+  /// How long "Copied" stays.
+  static const confirmFor = Duration(seconds: 2);
+
+  @override
+  State<MpCopyButton> createState() => _MpCopyButtonState();
+}
+
+class _MpCopyButtonState extends State<MpCopyButton> {
+  Timer? _timer;
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.read()));
+    if (!mounted) return;
+    _timer?.cancel();
+    setState(() => _copied = true);
+    _timer = Timer(MpCopyButton.confirmFor, () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    if (_copied) {
+      final t = context.mp;
+      return Semantics(
+        liveRegion: true,
+        label: s[S.copied],
+        excludeSemantics: true,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MacPoolIcon(MacPoolIcons.check, size: 16, color: t.success),
+              const SizedBox(width: 4),
+              Text(s[S.copied],
+                  style: context.mpText.footnote.copyWith(color: t.success)),
+            ],
+          ),
+        ),
+      );
+    }
+    return MpIconButton(
+      icon: MacPoolIcons.copy,
+      label: widget.label,
+      onPressed: widget.enabled ? _copy : null,
+    );
+  }
+}
+
+/// One line of connection details: a label, the value in monospace and a
+/// copy button. A [secret] value is masked until revealed; masked, neither
+/// the screen nor the semantics tree carries it.
+class MpCredentialRow extends StatefulWidget {
+  const MpCredentialRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.secret = false,
+    this.hint,
+  });
+
+  final String label;
+  final String value;
+  final bool secret;
+  final String? hint;
+
+  static const mask = '••••••••••';
+
+  @override
+  State<MpCredentialRow> createState() => _MpCredentialRowState();
+
+  // The value stays out of debug output.
+  @override
+  String toStringShort() => 'MpCredentialRow($label)';
+}
+
+class _MpCredentialRowState extends State<MpCredentialRow> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    final text = context.mpText;
+    final masked = widget.secret && !_revealed;
+    final valueStyle = text.mono(MacPoolMetrics.textBody, color: t.text);
+    final Widget value = masked
+        ? Semantics(
+            label: s[S.passwordHidden],
+            excludeSemantics: true,
+            child: Text(MpCredentialRow.mask,
+                maxLines: 1,
+                style: valueStyle.copyWith(letterSpacing: 1)),
+          )
+        : Text(widget.value,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: valueStyle);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(widget.label,
+                  style: text.callout.copyWith(color: t.textSecondary)),
+            ),
+            const SizedBox(width: 12),
+            Flexible(flex: 2, child: Align(
+              alignment: Alignment.centerRight,
+              child: value,
+            )),
+            const SizedBox(width: 4),
+            if (widget.secret)
+              MpIconButton(
+                icon: _revealed ? MacPoolIcons.eyeOff : MacPoolIcons.eye,
+                label: _revealed ? s[S.hidePassword] : s[S.showPassword],
+                onPressed: () => setState(() => _revealed = !_revealed),
+              ),
+            MpCopyButton(
+              read: () => widget.value,
+              label: s.f(S.copyItem, {'item': widget.label}),
+            ),
+          ],
+        ),
+        if (widget.hint != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(widget.hint!, style: text.footnote),
+          ),
+      ],
+    );
+  }
+}
+
+/// `.rows`: children separated by thin lines.
+class MpRows extends StatelessWidget {
+  const MpRows({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: MpSeparator(),
+            ),
+          children[i],
+        ],
+      ],
+    );
+  }
+}
+
+/// A label on the left and a value on the right; they wrap onto two lines
+/// when there is not enough room.
+class MpFactRow extends StatelessWidget {
+  const MpFactRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.tone,
+  });
+
+  final String label;
+  final String value;
+  final Tone? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final text = context.mpText;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      children: [
+        Text(label, style: text.callout.copyWith(color: t.textSecondary)),
+        Text(value,
+            style: text.callout
+                .copyWith(color: tone == null ? t.text : tone!.ink(t))),
+      ],
+    );
+  }
+}
+
+/// Points with small dots (`.points`).
+class MpPoints extends StatelessWidget {
+  const MpPoints({super.key, required this.points});
+
+  final List<String> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.mp;
+    final style = context.mpText.callout.copyWith(color: t.textSecondary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < points.length; i++) ...[
+          if (i > 0) const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Centred on the first line (14px text, line height 1.65).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 10, 0),
+                child: MpDot(color: t.textSecondary, size: 4),
+              ),
+              Expanded(child: Text(points[i], style: style)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The browser could not be opened: the address to copy.
+class MpOpenFailedNote extends StatefulWidget {
+  const MpOpenFailedNote({super.key, required this.url, this.message});
+
+  final String url;
+
+  /// Null: "The browser could not be opened. Copy this address ...".
+  final String? message;
+
+  @override
+  State<MpOpenFailedNote> createState() => _MpOpenFailedNoteState();
+}
+
+class _MpOpenFailedNoteState extends State<MpOpenFailedNote> {
+  bool _copied = false;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    return MpNote(
+      tone: Tone.warning,
+      icon: MacPoolIcons.triangleAlert,
+      actions: [
+        MpNoteAction(
+          label: _copied ? s[S.copied] : s[S.copy],
+          icon: _copied ? MacPoolIcons.check : MacPoolIcons.copy,
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: widget.url));
+            if (!mounted) return;
+            _timer?.cancel();
+            setState(() => _copied = true);
+            _timer = Timer(MpCopyButton.confirmFor, () {
+              if (mounted) setState(() => _copied = false);
+            });
+          },
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.message ?? s[S.openFailed]),
+          const SizedBox(height: 4),
+          Text(widget.url,
+              style: context.mpText
+                  .mono(MacPoolMetrics.textCaption, color: t.text)),
+        ],
       ),
     );
   }
