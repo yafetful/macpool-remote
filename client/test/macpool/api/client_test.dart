@@ -284,6 +284,28 @@ void main() {
       expect(() => rec.api().createWebLink('/api/me'), throwsArgumentError);
     });
 
+    test('payment options: no sign-in, unknown fields ignored', () async {
+      final rec = _Recorder((_) => _json({
+            'ordering_open': true,
+            'alipay': {
+              'rate_milli': 7200,
+              'currency': 'CNY',
+              'price_currency': 'USD',
+              'new_alipay_field': 1,
+            },
+            'plans': [
+              {'code': 'm4-test'}
+            ],
+            'something_else': {'x': true},
+          }));
+      final options = await rec.api().getPaymentOptions();
+      expect(rec.last.method, 'GET');
+      expect(rec.last.url.path, '/api/plans');
+      expect(rec.last.headers.containsKey('Authorization'), isFalse);
+      expect(options.orderingOpen, isTrue);
+      expect(options.alipay!.rateMilli, 7200);
+    });
+
     test('notifications', () async {
       final rec = _Recorder((r) => r.method == 'GET'
           ? _json([
@@ -410,13 +432,30 @@ void main() {
       });
     }
 
-    test('503 with an unknown JSON code is still serviceUnavailable', () async {
+    test('503 with an unknown code is handled by its code (other)', () async {
       final rec = _Recorder((_) => _json({
             'detail': {'code': 'maintenance'}
           }, 503));
       final e = await _fails(rec.api().getOrders());
-      expect(e.kind, ApiFailureKind.serviceUnavailable);
+      expect(e.kind, ApiFailureKind.rejected);
+      expect(e.code, ApiErrorCode.other);
       expect(e.rawCode, 'maintenance');
+    });
+
+    test('503 with the error shape but no code is serviceUnavailable',
+        () async {
+      final rec = _Recorder((_) => _json({
+            'detail': {'message': 'down'}
+          }, 503));
+      final e = await _fails(rec.api().getOrders());
+      expect(e.kind, ApiFailureKind.serviceUnavailable);
+      expect(e.rawCode, isNull);
+    });
+
+    test('500 without a code is unexpected', () async {
+      final rec = _Recorder((_) => http.Response('Internal Server Error', 500));
+      final e = await _fails(rec.api().getOrders());
+      expect(e.kind, ApiFailureKind.unexpected);
     });
 
     test(

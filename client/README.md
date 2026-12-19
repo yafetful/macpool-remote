@@ -6,8 +6,9 @@ the RustDesk 1.5.5 tree, not a standalone package.
 
 So far it holds only the API layer, `lib/macpool/api/`: models, an HTTP client and error mapping
 for the MacPool portal's public client API, plus a few pure helpers (PKCE, version comparison,
-what the client may do with a machine, recommended polling intervals). It has no UI, no storage
-and no calls into the RustDesk bridge.
+what the client may do with a machine, which payment methods to offer and the estimated Alipay
+amount, recommended polling intervals). It has no UI, no storage and no calls into the RustDesk
+bridge.
 
 ## Layout
 

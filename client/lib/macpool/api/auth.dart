@@ -1,3 +1,6 @@
+// Sign-in, signed-in devices and web links: the portal's client API
+// document, sections 3 and 6.
+
 import 'json.dart';
 
 /// Client platform as the portal names it.
@@ -150,8 +153,7 @@ class SignedInSession {
     required this.current,
   });
 
-  /// SPEC-QUESTION: section 3.5 does not say whether `id` is a number or a
-  /// string. Both are accepted and kept as a string.
+  /// A string; a number is accepted too and kept as a string.
   final String id;
   final String deviceName;
   final ClientPlatform platform;

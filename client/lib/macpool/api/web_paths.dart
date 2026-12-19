@@ -1,5 +1,8 @@
-/// Portal pages the client may open through `POST /api/client/web-link`
-/// (section 6). Each function returns a `path` for [MacPoolApi.createWebLink].
+// Portal pages for signed-in links: the portal's client API document,
+// section 6.
+
+/// Portal pages the client may open through `POST /api/client/web-link`.
+/// Each function returns a `path` for `MacPoolApi.createWebLink`.
 abstract final class WebPaths {
   static String _order(String orderId) =>
       '/orders/${Uri.encodeComponent(orderId)}';

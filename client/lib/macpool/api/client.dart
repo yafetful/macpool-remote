@@ -1,3 +1,6 @@
+// HTTP client for the portal API; endpoints are grouped as in the portal's
+// client API document.
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -11,6 +14,7 @@ import 'json.dart';
 import 'notification.dart';
 import 'order.dart';
 import 'payment.dart';
+import 'payment_options.dart';
 import 'pkce.dart';
 import 'web_paths.dart';
 
@@ -76,7 +80,7 @@ class MacPoolApi {
     if (_ownsHttp) _http.close();
   }
 
-  // --- 2. Version and downloads (no sign-in) ---
+  // --- Version and downloads (no sign-in) ---
 
   /// `GET /api/client/config`. When it fails, keep using the last config
   /// read; with none, there is no requirement. Never block the customer.
@@ -87,7 +91,7 @@ class MacPoolApi {
     return _parse(body, endpoint, ClientConfig.fromJson);
   }
 
-  // --- 3. Sign-in (no sign-in) ---
+  // --- Sign-in (no sign-in) ---
 
   /// `POST /api/client/login`. [deviceName] is trimmed and cut to 100
   /// characters; an empty name throws [ArgumentError].
@@ -140,7 +144,7 @@ class MacPoolApi {
             .toList(growable: false));
   }
 
-  // --- 4. Account ---
+  // --- Account ---
 
   Future<Account> getMe() async {
     const endpoint = 'GET /api/me';
@@ -156,7 +160,7 @@ class MacPoolApi {
     return _parse(body, endpoint, Notice.fromStatusJson);
   }
 
-  // --- 5. Payments ---
+  // --- Payments ---
 
   Future<Payment> getPayment(String paymentId) async {
     const endpoint = 'GET /api/payments/{id}';
@@ -165,7 +169,16 @@ class MacPoolApi {
     return _parse(body, endpoint, Payment.fromJson);
   }
 
-  // --- 6. Signed-in links into the portal ---
+  /// The payment methods usable now, from `GET /api/plans` (no sign-in).
+  /// See [paymentMethodsFor].
+  Future<PaymentOptions> getPaymentOptions() async {
+    const endpoint = 'GET /api/plans';
+    final body =
+        await _send('GET', '/api/plans', auth: false, endpoint: endpoint);
+    return _parse(body, endpoint, PaymentOptions.fromJson);
+  }
+
+  // --- Signed-in links into the portal ---
 
   /// `POST /api/client/web-link`. Use [WebPaths] for [path]. Fetch a new
   /// link on every click: it works once, within a minute.
@@ -179,7 +192,7 @@ class MacPoolApi {
     return _parse(body, endpoint, WebLink.fromJson);
   }
 
-  // --- 7. Orders ---
+  // --- Orders ---
 
   /// All orders of the account, newest first, ended ones included.
   Future<List<Order>> getOrders() async {
@@ -222,7 +235,7 @@ class MacPoolApi {
     return _parse(body, endpoint, TrafficPurchase.fromJson);
   }
 
-  // --- 8. Notifications ---
+  // --- Notifications ---
 
   /// The latest 50 notifications, newest first.
   Future<List<PortalNotification>> getNotifications() async {

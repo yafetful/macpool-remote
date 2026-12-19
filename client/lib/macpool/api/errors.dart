@@ -46,8 +46,8 @@ enum ApiFailureKind {
   /// unreachable".
   network,
 
-  /// 502, 503 or 504 without an error code the client knows: the portal is
-  /// briefly unavailable (usually a deploy). "Service temporarily
+  /// 502, 503 or 504 without an error code (no `code`, or not JSON): the
+  /// portal is briefly unavailable (usually a deploy). "Service temporarily
   /// unavailable, try again later".
   serviceUnavailable,
 
@@ -55,8 +55,9 @@ enum ApiFailureKind {
   /// to sign-in and clear cached connection details.
   signedOut,
 
-  /// The portal answered with `{"detail": {"code": ...}}`; see
-  /// [MacPoolApiException.code].
+  /// The portal answered with `{"detail": {"code": ...}}`, whatever the
+  /// status; see [MacPoolApiException.code] ([ApiErrorCode.other] for codes
+  /// this client does not know: generic text).
   rejected,
 
   /// Anything else: 422 with a list as `detail`, an error body that is not
@@ -147,22 +148,18 @@ MacPoolApiException exceptionFromResponse({
     if (header != null && header >= 0) retryAfter = Duration(seconds: header);
   }
 
+  // Any status whose body is the error shape with a `code` is handled by that
+  // code (known or not), e.g. 502 `payment_provider_error`, or 422
+  // `invalid_path`. Without a code: 502/503/504 mean the portal is briefly
+  // unavailable; anything else, including 422 with a list `detail`, is an
+  // unknown error.
   final ApiFailureKind kind;
   if (statusCode == 401 && code == ApiErrorCode.notSignedIn) {
     kind = ApiFailureKind.signedOut;
-  } else if (statusCode == 502 || statusCode == 503 || statusCode == 504) {
-    // SPEC-QUESTION: section 1 item 5 says 502/503/504 mean "temporarily
-    // unavailable", but section 7.4 documents 502 `payment_provider_error`
-    // and 503 `payments_unavailable` with a JSON body. We keep a known code
-    // as `rejected` and treat everything else (non-JSON, no code, unknown
-    // code) as serviceUnavailable.
-    kind = code == ApiErrorCode.other
-        ? ApiFailureKind.serviceUnavailable
-        : ApiFailureKind.rejected;
   } else if (rawCode != null) {
-    // A 422 with an object `detail` (e.g. `invalid_path`) lands here too;
-    // the 422 with a list `detail` has no code and becomes `unexpected`.
     kind = ApiFailureKind.rejected;
+  } else if (statusCode == 502 || statusCode == 503 || statusCode == 504) {
+    kind = ApiFailureKind.serviceUnavailable;
   } else {
     kind = ApiFailureKind.unexpected;
   }

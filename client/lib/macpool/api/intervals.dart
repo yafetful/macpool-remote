@@ -13,6 +13,10 @@ const kOrdersPollInterval = Duration(seconds: 60);
 /// list, every 60 seconds.
 const kMePollInterval = Duration(seconds: 60);
 
+/// `GET /api/plans` (which payment methods are usable): together with the
+/// machine list, every 60 seconds.
+const kPaymentOptionsPollInterval = Duration(seconds: 60);
+
 /// `GET /api/orders/{id}` while waiting for an acceleration switch: every 5
 /// seconds until `rd_hub.settled` is true, for at most 10 minutes.
 const kRdHubSettlePollInterval = Duration(seconds: 5);

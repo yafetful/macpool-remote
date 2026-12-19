@@ -34,8 +34,8 @@ void main() {
 
     final order = Order.fromJson(orderJson());
     expectNoSecrets(order);
-    expectNoSecrets(order.access!);
-    expect(order.access.toString(), contains('<redacted>'));
+    expectNoSecrets(order.usableAccess!);
+    expect(order.usableAccess.toString(), contains('<redacted>'));
   });
 
   test('Pkce.toString hides the verifier', () {

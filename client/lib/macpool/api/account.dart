@@ -1,3 +1,5 @@
+// Account and announcement: the portal's client API document, section 4.
+
 import 'json.dart';
 
 enum PortalLocale {
@@ -12,7 +14,7 @@ enum PortalLocale {
       enumFromWire(value, values, (l) => l.wire, other);
 }
 
-/// `GET /api/me`: only the fields the spec lets the client rely on.
+/// `GET /api/me`: only the fields the client may rely on.
 class Account {
   const Account({
     required this.email,
@@ -67,9 +69,7 @@ class Suspension {
   /// Nullable.
   final String? reason;
 
-  /// SPEC-QUESTION: section 4 marks only `reason` as nullable; `since` is
-  /// read as nullable too, since it is display-only and a missing value
-  /// should not make the whole account unreadable.
+  /// Nullable.
   final DateTime? since;
 
   factory Suspension.fromJson(Object? value) {
@@ -117,8 +117,8 @@ class Notice {
     final raw = optMap(json, 'notice');
     if (raw == null) return null;
     final notice = Notice.fromJson(raw);
-    // SPEC-QUESTION: section 4 only shows `active: true`. A notice with
-    // `active: false` is treated as no notice.
+    // No notice is sent as null; a notice with `active: false` is treated
+    // the same way.
     return notice.active ? notice : null;
   }
 

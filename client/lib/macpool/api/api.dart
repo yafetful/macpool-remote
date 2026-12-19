@@ -12,6 +12,7 @@ export 'machine_state.dart';
 export 'notification.dart';
 export 'order.dart';
 export 'payment.dart';
+export 'payment_options.dart';
 export 'pkce.dart';
 export 'version.dart';
 export 'web_paths.dart';

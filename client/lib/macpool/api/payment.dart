@@ -1,3 +1,5 @@
+// Payments: the portal's client API document, section 5.
+
 import 'json.dart';
 
 enum PaymentState {
@@ -55,15 +57,11 @@ class Payment {
 
   final String id;
 
-  // SPEC-QUESTION: section 5 gives the payment shape only as an example and
-  // marks no field as nullable in prose. `order_id`, `rd_bytes` and
-  // `confirmed_at` are read as nullable (the example shows `confirmed_at`
-  // null; the other two may not apply to purposes added later). The rest
-  // are required.
+  /// Never null from the portal; read leniently as nullable.
   final String? orderId;
 
-  /// Raw purpose, e.g. `rd_traffic`. Kept as a string: the spec documents
-  /// only one value and does not list it among the enums.
+  /// Raw purpose, e.g. `rd_traffic`. Kept as a string: only one value is
+  /// documented, and it is not among the documented enums.
   final String purpose;
   final PaymentState state;
   final int amountCents;
@@ -118,10 +116,9 @@ class PendingPayment {
     required this.rdBytes,
   });
 
-  // SPEC-QUESTION: section 5 item 5 says the fields are "basically the same"
-  // as a payment and lists `url`, `purpose`, `amount_cents`, `currency`,
-  // `rd_bytes`. Only `id` and those are read; `url` and `rd_bytes` are
-  // nullable as in [Payment]. For the current state, read the payment.
+  // Exactly these six fields are promised. `url` is nullable; `rd_bytes` is
+  // never null from the portal but read leniently as nullable. For the
+  // current state, read the payment.
   final String id;
   final String? url;
   final String purpose;

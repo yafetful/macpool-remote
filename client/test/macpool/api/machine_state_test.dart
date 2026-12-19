@@ -16,7 +16,7 @@ void main() {
   const uu = OtherTools.uuOnly;
 
   final cases = <_Case>[
-    // Section 7.1 order states.
+    // Order states.
     _Case(
         'pending_payment is not a machine',
         orderJson(state: 'pending_payment'),
@@ -38,10 +38,25 @@ void main() {
         const MachineView(MachineStatus.canConnect,
             showToggle: true, toggleEnabled: true)),
 
-    // Conditions outside the table (SPEC-QUESTION in machine_state.dart).
+    // "Cannot connect for now", checked in this order before rd_hub: no
+    // connection and no other tools.
     _Case('moving', orderJson(moving: true, access: null),
         const MachineView(MachineStatus.moving)),
-    _Case('on hold', orderJson(onHold: true, holdReason: 'customer_banned'),
+    _Case(
+        'on hold, access still sent',
+        orderJson(onHold: true, holdReason: 'customer_banned'),
+        const MachineView(MachineStatus.onHold)),
+    _Case(
+        'moving wins over on hold and reconfiguring',
+        orderJson(moving: true, onHold: true, reconfiguring: true),
+        const MachineView(MachineStatus.moving)),
+    _Case(
+        'on hold wins over reconfiguring',
+        orderJson(onHold: true, reconfiguring: true, access: null),
+        const MachineView(MachineStatus.onHold)),
+    _Case(
+        'on hold wins over rd_hub',
+        orderJson(onHold: true, rdHub: rdHubJson(on: false)),
         const MachineView(MachineStatus.onHold)),
     _Case('reconfiguring', orderJson(reconfiguring: true, access: null),
         const MachineView(MachineStatus.reconfiguring)),

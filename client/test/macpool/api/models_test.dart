@@ -88,9 +88,10 @@ void main() {
       expect(o.endsAt, isNull);
       expect(o.onHold, isFalse);
       expect(o.holdReason, isNull);
-      expect(o.access!.rustdeskId, 'RD-TEST-0001');
-      expect(o.access!.remotePassword, 'fake-remote-password');
-      expect(o.access!.uuDeviceCode, 'UU-TEST-0001');
+      expect(o.usableAccess!.rustdeskId, 'RD-TEST-0001');
+      expect(o.usableAccess!.remotePassword, 'fake-remote-password');
+      expect(o.usableAccess!.uuDeviceCode, 'UU-TEST-0001');
+      expect(o.usableAccess!.username, 'test-user');
       expect(o.presence!.state, PresenceState.online);
       expect(o.rdHub!.available, isTrue);
       expect(o.rdHub!.traffic!.remainingBytes, 106085692212);
@@ -140,11 +141,27 @@ void main() {
       json['plan_name'] = {'zh': null, 'en': null};
       json['expires_at'] = null;
       final o = Order.fromJson(json);
-      expect(o.access, isNull);
+      expect(o.usableAccess, isNull);
       expect(o.rdHub, isNull);
       expect(o.presence, isNull);
       expect(o.expiresAt, isNull);
       expect(o.planName.pick(zhFirst: false, fallback: o.plan), 'm4-test');
+    });
+
+    test('usableAccess is null whenever access must not be used or shown', () {
+      for (final json in [
+        orderJson(onHold: true, holdReason: 'machine_unenrolled'),
+        orderJson(moving: true),
+        orderJson(reconfiguring: true),
+        orderJson(reconfiguring: true, reinstalling: true),
+        orderJson(state: 'ended'),
+        orderJson(state: 'queued'),
+        orderJson(state: 'some_future_state'),
+        orderJson(access: {...accessJson(), 'rustdesk_id': ''}),
+      ]) {
+        expect(Order.fromJson(json).usableAccess, isNull, reason: '$json');
+      }
+      expect(Order.fromJson(orderJson(state: 'grace')).usableAccess, isNotNull);
     });
 
     test('a missing required field is a FormatException', () {

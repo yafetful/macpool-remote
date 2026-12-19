@@ -1,3 +1,5 @@
+// Orders (machines): the portal's client API document, section 7.
+
 import 'json.dart';
 import 'payment.dart';
 
@@ -109,12 +111,12 @@ class Order {
     required this.reconfiguring,
     required this.reinstalling,
     required this.moving,
-    required this.access,
+    required Access? access,
     required this.presence,
     required this.rdHub,
     required this.pendingPayment,
     required this.createdAt,
-  });
+  }) : _access = access;
 
   final String id;
 
@@ -131,12 +133,13 @@ class Order {
   /// Set when support has scheduled this order to end; it cannot be renewed.
   final DateTime? endsAt;
 
-  /// The machine is disabled until support deals with it.
+  /// The machine is disabled until support deals with it. `access` may still
+  /// be present, but the machine is cut off: [usableAccess] is null.
   final bool onHold;
   final HoldReason? holdReason;
 
   /// The machine is being reconfigured (both are true while reinstalling).
-  /// [access] is null meanwhile.
+  /// `access` is null meanwhile, and new afterwards.
   final bool reconfiguring;
   final bool reinstalling;
 
@@ -144,9 +147,28 @@ class Order {
   /// No action is possible meanwhile.
   final bool moving;
 
-  /// Connection details. Null when the order has no machine, is being
-  /// reconfigured or moved. Never fall back to cached details then.
-  final Access? access;
+  /// `access` as sent. Kept private: while on hold the portal may still send
+  /// it, but it must be neither used nor shown. Read [usableAccess].
+  final Access? _access;
+
+  /// Connection details the client may use and show, or null: when the
+  /// order has no machine, is being moved, is on hold, is being reconfigured
+  /// or reinstalled, or the portal sent no `access`. Never fall back to
+  /// cached details when this is null.
+  Access? get usableAccess {
+    final access = _access;
+    if (!state.hasMachine ||
+        moving ||
+        onHold ||
+        reconfiguring ||
+        reinstalling) {
+      return null;
+    }
+    if (access == null || !access.canConnectWithRemote) return null;
+    return access;
+  }
+
+  /// Null while on hold or reconfiguring.
   final Presence? presence;
   final RdHub? rdHub;
   final PendingPayment? pendingPayment;
@@ -162,8 +184,8 @@ class Order {
     return Order(
       id: reqId(json, 'id'),
       plan: reqString(json, 'plan'),
-      // The spec has `plan_name` as an object whose two values may be null;
-      // a null object is read as both values null.
+      // `plan_name` is an object whose two values may be null; a null object
+      // is read as both values null.
       planName: LocalizedText.fromJson(json['plan_name']),
       state: OrderState.fromWire(json['state']),
       termUnit: TermUnit.fromWire(json['term_unit']),
@@ -223,11 +245,10 @@ class Access {
     required this.uuDeviceCode,
   });
 
-  // SPEC-QUESTION: section 7.2 shows all five fields in an example but does
-  // not say whether any can be null. They are read as nullable so that one
-  // missing value (e.g. no UU code) does not make the whole order list
-  // unreadable; [canConnectWithRemote] decides whether MacPool Remote may
-  // connect.
+  // The portal sends either no `access` at all or all five fields as
+  // non-empty strings. They are still read leniently, as nullable, so that
+  // an odd value cannot make the whole order list unreadable;
+  // [canConnectWithRemote] decides whether MacPool Remote may connect.
 
   /// macOS login account of the Mac.
   final String? username;
@@ -268,9 +289,7 @@ class Presence {
 
   final PresenceState state;
 
-  /// SPEC-QUESTION: section 7.1 does not say whether `last_seen_at` can be
-  /// null; it is read as nullable (a machine in state `unknown` may never
-  /// have been seen).
+  /// Nullable.
   final DateTime? lastSeenAt;
 
   factory Presence.fromJson(Object? value) {
@@ -325,8 +344,8 @@ class RdHub {
   /// Traffic packs for sale, smallest first. Empty: none for sale now.
   final List<RdPack> packs;
 
-  /// SPEC-QUESTION: section 7.3 does not mark `currency` as nullable; it is
-  /// read as nullable because it only matters when [packs] is non-empty.
+  /// Currency of the [packs] prices. Never null from the portal; read
+  /// leniently as nullable so an odd value cannot hide the whole order.
   final String? currency;
 
   factory RdHub.fromJson(Object? value) {

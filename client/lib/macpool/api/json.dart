@@ -73,7 +73,8 @@ JsonMap? optMap(JsonMap json, String key) {
 }
 
 /// Reads a field that may be a JSON integer or string and returns it as a
-/// string. Used for identifiers whose JSON type the spec does not show.
+/// string. Used for identifiers, so that a number where a string is
+/// documented does not fail the whole response.
 String reqId(JsonMap json, String key) {
   final v = json[key];
   if (v is String) return v;

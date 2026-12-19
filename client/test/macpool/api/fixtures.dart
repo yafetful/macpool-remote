@@ -1,4 +1,5 @@
-// Example responses shaped like the ones in the portal's client API spec.
+// Example responses shaped like the ones in the portal's client API
+// document.
 // All values are fake.
 
 Map<String, dynamic> rdHubJson({

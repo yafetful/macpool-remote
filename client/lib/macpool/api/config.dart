@@ -1,3 +1,6 @@
+// Version requirements and download links: the portal's client API
+// document, section 2.
+
 import 'json.dart';
 import 'version.dart';
 
@@ -61,7 +64,7 @@ enum UpdateRequirement {
 /// Compares the running version with [config].
 ///
 /// [config] is the last one read successfully, or null if it was never read:
-/// then there is no requirement (section 2, item 4). A server version that is
+/// then there is no requirement. A server version that is
 /// not three numeric parts is ignored, so a malformed value never locks the
 /// customer out. An unparsable [currentVersion] also yields [none].
 UpdateRequirement checkUpdate(String currentVersion, ClientConfig? config) {

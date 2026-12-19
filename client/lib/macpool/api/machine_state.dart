@@ -1,8 +1,12 @@
 import 'order.dart';
+import 'payment_options.dart';
 
-/// What the client may do with one order, per the spec's table "how a
-/// machine is shown in MacPool Remote" (section 7.3) and the order states of
-/// section 7.1.
+// What the client may do with one order: the order states and the "cannot
+// connect for now" conditions, and the table "how a machine is shown in
+// MacPool Remote" with its notes (the portal's client API document,
+// sections 7.1 and 7.3).
+
+/// What the client may do with one order.
 enum MachineStatus {
   /// `pending_payment`: not a machine; do not list it.
   notAMachine,
@@ -19,21 +23,26 @@ enum MachineStatus {
   /// An order state this client does not know: generic text, no actions.
   unknownState,
 
-  /// Support is moving the order: no action possible.
+  /// Support is moving the order (minutes): no connection, no action, no
+  /// "other tools".
   moving,
 
-  /// The machine is disabled until support deals with it.
+  /// The machine is disabled until support deals with it: no connection, no
+  /// "other tools". The order may still carry `access`, but the machine is
+  /// cut off; [Order.usableAccess] is null.
   onHold,
 
-  /// Reconfiguring or reinstalling: no connection details meanwhile.
+  /// Reconfiguring or reinstalling: no connection details meanwhile; they
+  /// are new afterwards. No "other tools".
   reconfiguring,
 
-  /// `access` is null (or lacks the remote ID / password) for any other
-  /// reason. Do not connect, and never use cached details.
+  /// No usable `access` for any other reason. Do not connect, and never use
+  /// cached details.
   noAccess,
 
   /// `rd_hub` is null or not available: MacPool Remote cannot connect;
-  /// offer "connect with other tools".
+  /// offer "connect with other tools" (UU and official RustDesk: without a
+  /// relay the Mac is on the public server).
   noAcceleration,
 
   /// `on` false and settled: MacPool Remote cannot connect. The switch goes
@@ -42,7 +51,8 @@ enum MachineStatus {
   accelerationOff,
 
   /// `on` true, not settled: "switching to the accelerated route". The Mac
-  /// may still be on the public server.
+  /// may or may not have left the public server yet, so "other tools" shows
+  /// UU only.
   switchingOn,
 
   /// `on` false, not settled: switching back to the public server. Neither
@@ -87,6 +97,7 @@ class MachineView {
   final bool toggleEnabled;
 
   /// Whether to show buying traffic at the top (exhausted, packs for sale).
+  /// Show it only if [paymentMethodsFor] also offers at least one method.
   final bool offerPacks;
 
   bool get canConnect => status == MachineStatus.canConnect;
@@ -112,7 +123,7 @@ class MachineView {
 /// Maps an order to what the client may show and do. Pure: depends only on
 /// [order].
 ///
-/// The spec's notes on this table:
+/// The notes on the table:
 /// 1. `settled` turning true means the switch script ran on the Mac, not that
 ///    RustDesk is registered on the relay yet (1 to 3 more minutes). This
 ///    function still says [MachineStatus.canConnect]; a failure within
@@ -142,27 +153,19 @@ MachineView machineViewOf(Order order) {
       break;
   }
 
-  // SPEC-QUESTION: the table in 7.3 does not cover `moving`, `on_hold` or
-  // `reconfiguring`. The conservative reading: no connection and no other
-  // tools while any of them is set (7.1: "no action possible" while moving,
-  // "machine disabled" while on hold, `access` null while reconfiguring).
+  // The three "cannot connect for now" conditions, in this order, before
+  // `rd_hub`: no connection and no "other tools" while any of them is set.
   if (order.moving) return const MachineView(MachineStatus.moving);
   if (order.onHold) return const MachineView(MachineStatus.onHold);
   if (order.reconfiguring || order.reinstalling) {
     return const MachineView(MachineStatus.reconfiguring);
   }
-  // SPEC-QUESTION: 7.2 only says "do not connect when `access` is null".
-  // Missing `rustdesk_id` or `remote_password` inside `access` is treated
-  // the same way.
-  final access = order.access;
-  if (access == null || !access.canConnectWithRemote) {
+  if (order.usableAccess == null) {
     return const MachineView(MachineStatus.noAccess);
   }
 
   final hub = order.rdHub;
   if (hub == null || !hub.available) {
-    // SPEC-QUESTION: the row says only "connect with other tools". Without
-    // a relay the Mac stays on the public server, so both rows are shown.
     return const MachineView(
       MachineStatus.noAcceleration,
       otherTools: OtherTools.uuAndRustDesk,
@@ -180,9 +183,6 @@ MachineView machineViewOf(Order order) {
     );
   }
   if (!hub.settled) {
-    // SPEC-QUESTION: the row does not say which other tools to offer. The
-    // Mac may or may not have left the public server yet, so only UU, which
-    // works either way, is shown.
     return MachineView(
       MachineStatus.switchingOn,
       otherTools: OtherTools.uuOnly,
