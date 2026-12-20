@@ -251,6 +251,45 @@ class _Switch {
   }
 }
 
+/// What [MachinesController.readOrder] found.
+enum OrderReadStatus {
+  /// The order was read; the list shows it as read.
+  ok,
+
+  /// 404 `no_such_order`: the order is no longer in this account. The list
+  /// is read again.
+  gone,
+
+  /// The portal could not be reached or gave another error: see
+  /// [OrderRead.error].
+  failed,
+
+  /// Signed out (401 `not_signed_in`, or meanwhile); nothing to show.
+  signedOut,
+}
+
+/// The result of [MachinesController.readOrder].
+@immutable
+class OrderRead {
+  const OrderRead._(this.status, {this.order, this.error});
+  const OrderRead.ok(Order order) : this._(OrderReadStatus.ok, order: order);
+  const OrderRead.gone(MacPoolApiException error)
+      : this._(OrderReadStatus.gone, error: error);
+  const OrderRead.failed(MacPoolApiException error)
+      : this._(OrderReadStatus.failed, error: error);
+  const OrderRead.signedOut() : this._(OrderReadStatus.signedOut);
+
+  final OrderReadStatus status;
+
+  /// Set when [status] is [OrderReadStatus.ok].
+  final Order? order;
+  final MacPoolApiException? error;
+
+  @override
+  String toString() => 'OrderRead(${status.name}'
+      '${order == null ? '' : ', ${order!.id}'})';
+}
+
 /// The machine list, refreshed with the account summary and the payment
 /// options, and the acceleration switch per order.
 ///
@@ -335,6 +374,10 @@ class MachinesController extends ChangeNotifier {
   final Map<String, AccelerationProgress> _progress = {};
   final Map<String, _Switch> _switches = {};
 
+  /// When a switch to "on" made by this client last settled, per order.
+  /// Not cleared by [dismissAcceleration].
+  final Map<String, DateTime> _settledOnAt = {};
+
   /// All orders, newest first, as the portal sent them.
   List<MachineEntry> get entries => List.unmodifiable(_entries ?? const []);
 
@@ -364,6 +407,13 @@ class MachinesController extends ChangeNotifier {
 
   /// The acceleration switch of [orderId] in progress or last finished.
   AccelerationProgress? acceleration(String orderId) => _progress[orderId];
+
+  /// When a switch of [orderId] to "on" that this client made settled
+  /// (`rd_hub.on` and `rd_hub.settled` read back), or null. The Mac may need
+  /// another [kRelayRegistrationDelay] after that before it can be reached
+  /// (document section 7.3, note 1). Kept until sign-out, also after the
+  /// progress note is dismissed.
+  DateTime? accelerationSettledOnAt(String orderId) => _settledOnAt[orderId];
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -407,6 +457,7 @@ class MachinesController extends ChangeNotifier {
     }
     _switches.clear();
     _progress.clear();
+    _settledOnAt.clear();
     _entries = null;
     _paymentOptions = null;
     _status = MachineListStatus.idle;
@@ -567,6 +618,42 @@ class MachinesController extends ChangeNotifier {
     _entries = List.of(list)..[i] = MachineEntry(order);
   }
 
+  /// Reads one order now (`GET /api/orders/{id}`) and shows it in the list
+  /// as read, e.g. to find out why a connection failed. 401 signs out;
+  /// 404 `no_such_order` reads the list again. Other failures leave the
+  /// list as it is.
+  Future<OrderRead> readOrder(String orderId) async {
+    if (_disposed || !session.isSignedIn) return const OrderRead.signedOut();
+    final gen = session.generation;
+    final Order order;
+    try {
+      order = await api.getOrder(orderId);
+    } on MacPoolApiException catch (e) {
+      if (_disposed || gen != session.generation) {
+        return const OrderRead.signedOut();
+      }
+      if (e.kind == ApiFailureKind.signedOut) {
+        await session.handleSignedOut(generation: gen);
+        return const OrderRead.signedOut();
+      }
+      if (e.kind == ApiFailureKind.rejected &&
+          e.code == ApiErrorCode.noSuchOrder) {
+        unawaited(refresh());
+        return OrderRead.gone(e);
+      }
+      return OrderRead.failed(e);
+    } on StateError {
+      // No token: signed out meanwhile.
+      return const OrderRead.signedOut();
+    }
+    if (_disposed || gen != session.generation) {
+      return const OrderRead.signedOut();
+    }
+    _replaceOrder(order);
+    _notify();
+    return OrderRead.ok(order);
+  }
+
   // ---------------------------------------------------------------------
   // Acceleration
 
@@ -717,6 +804,9 @@ class MachinesController extends ChangeNotifier {
     MacPoolApiException? exception,
   }) {
     sw.stop();
+    if (phase == AccelerationPhase.settled && _progress[orderId]!.targetOn) {
+      _settledOnAt[orderId] = _now();
+    }
     _progress[orderId] = _progress[orderId]!._copy(
         phase: phase,
         error: error,

@@ -18,11 +18,16 @@ What it does (details and the reasons in client/INTEGRATION.md):
      arguments) print only the method name / first argument.
   7. The Flutter app version (macOS bundle version, Windows file version) becomes the app's own
      version 2.0.0; Cargo.toml's version, which peers see, stays upstream's.
+  8. Session outcome: a remote-desktop session window reports to the main window, over upstream's
+     inter-window call channel, each connection error / successful login (FfiModel.handleMsgBox,
+     before upstream shows its dialog, which stays unchanged) and the end of a session's tab
+     (_RemotePageState.dispose, not when the tab only moves to another window). The MacPool home
+     then says why it could not connect or why it ended (macpool/host/session_report.dart).
 
 Android is not touched by this module.
 
 Status: the Dart edits are applied to a copy of the 1.5.5 tree and pass `flutter analyze --no-pub`
-there; with the Rust edit (5) libs/hbb_common compiles (cargo check, Rust 1.75, Linux host) and its
+there (no new issues in the edited files); with the Rust edit (5) libs/hbb_common compiles (cargo check, Rust 1.75, Linux host) and its
 library tests pass, but the app itself has NOT been compiled; nothing here has been run in a real
 build yet.
 """
@@ -146,4 +151,41 @@ def apply(ctx):
         "# which is what remote peers see.\n"
         f"version: {APP_VERSION}+{APP_BUILD}\n",
         what="Flutter app version",
+    )
+
+    # -- 8. Session outcome: session windows report to the main window --
+    model = "flutter/lib/models/model.dart"
+    ctx.insert_after(
+        model,
+        "import 'package:flutter_hbb/utils/multi_window_manager.dart';\n",
+        "import 'package:flutter_hbb/macpool/host/session_report.dart';\n",
+        what="model.dart imports the MacPool session report",
+    )
+    ctx.insert_after(
+        model,
+        "    final link = evt['link'];\n",
+        "    // MacPool Remote: tell the main window about connection errors and logins, so that the\n"
+        "    // MacPool home can say why a session failed or ended. Upstream's handling below is\n"
+        "    // unchanged (macpool/host/session_report.dart).\n"
+        "    MacPoolSessionReport.msgbox(peerId, type, title, text,\n"
+        "        connected: _pi.isSet.isTrue);\n",
+        what="handleMsgBox reports to the MacPool home",
+    )
+    remote_page = "flutter/lib/desktop/pages/remote_page.dart"
+    ctx.insert_after(
+        remote_page,
+        "import '../../models/shortcut_model.dart';\n",
+        "import '../../macpool/host/session_report.dart';\n",
+        what="remote_page.dart imports the MacPool session report",
+    )
+    ctx.insert_after(
+        remote_page,
+        "    final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;\n",
+        "    // MacPool Remote: the session's tab is gone for good (false: it moved to another\n"
+        "    // window); tell the main window (macpool/host/session_report.dart).\n"
+        "    if (closeSession) {\n"
+        "      MacPoolSessionReport.closed(widget.id,\n"
+        "          connected: _ffi.ffiModel.pi.isSet.isTrue);\n"
+        "    }\n",
+        what="remote page dispose reports the session's end to the MacPool home",
     )

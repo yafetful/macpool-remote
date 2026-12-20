@@ -9,8 +9,9 @@ import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-// "My machines" (design B1): page head, notes, the stale banner, and the
-// cards, current machines first and ended ones after them.
+// "My machines" (design B1): page head, notes, the stale banner, the
+// cards, current machines first and ended ones after them, and the quiet
+// "connect with a device code" entry at the foot (design B9).
 
 class MachineListPage extends StatelessWidget {
   const MachineListPage({
@@ -24,6 +25,7 @@ class MachineListPage extends StatelessWidget {
     this.purchases,
     this.onOpenDetails,
     this.onBuyTraffic,
+    this.onConnectByCode,
     this.notices = const [],
   });
 
@@ -40,6 +42,10 @@ class MachineListPage extends StatelessWidget {
   /// Opens the machine's detail page. Null: no details entry.
   final OrderCallback? onOpenDetails;
   final OrderCallback? onBuyTraffic;
+
+  /// "Connect with a device code", a quiet entry under the list. Null: not
+  /// offered.
+  final VoidCallback? onConnectByCode;
 
   /// Notes from the shell (update available, account), shown under the
   /// page head.
@@ -58,6 +64,18 @@ class MachineListPage extends StatelessWidget {
           if (m.status == MachineListStatus.ready && m.isStale)
             MachinesStaleBanner(machines: m, now: n),
           ..._body(context, m, n),
+          if (onConnectByCode != null &&
+              (m.status == MachineListStatus.ready ||
+                  m.status == MachineListStatus.failed))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MpButton(
+                key: const ValueKey('macpool-connect-by-code'),
+                kind: ButtonKind.quiet,
+                label: context.s[S.codeTitle],
+                onPressed: onConnectByCode,
+              ),
+            ),
         ];
         return Column(
           key: const ValueKey('macpool-machine-list'),

@@ -5,10 +5,12 @@ import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
 import 'acceleration.dart';
+import 'device_code.dart';
 import 'machine_detail.dart';
 import 'machine_list.dart';
 import 'notifications_page.dart';
 import 'preferences.dart';
+import 'session_outcome.dart';
 import 'settings_page.dart';
 import 'shell.dart';
 import 'sign_in.dart';
@@ -18,8 +20,9 @@ import 'theme.dart';
 import 'traffic_purchase.dart';
 
 // The root of the MacPool UI: picks the splash, the "update required"
-// screen, the sign-in screen or the signed-in shell from the session, and
-// moves between the pages of the shell.
+// screen, the sign-in screen or the signed-in shell from the session, moves
+// between the pages of the shell, and shows what happened to a remote
+// session that failed or ended over the machine's detail page.
 
 /// The MacPool screens. Mount it below a [MaterialApp] (or any widget that
 /// provides a Navigator, Directionality, MediaQuery and Material
@@ -27,7 +30,9 @@ import 'traffic_purchase.dart';
 /// [preferences]). It moves between the machine list, a machine's detail
 /// page, buying traffic and waiting for the payment, the notifications and
 /// the settings itself, confirms acceleration switches and opens portal
-/// pages. What only the host can do is a callback.
+/// pages. When [outcomes] has an outcome to show, it opens the machine's
+/// detail page and shows the outcome over it. What only the host can do is
+/// a callback.
 class MacPoolRemoteHome extends StatefulWidget {
   const MacPoolRemoteHome({
     super.key,
@@ -44,6 +49,8 @@ class MacPoolRemoteHome extends StatefulWidget {
     this.onAccelerationConfirmed,
     this.onOpenHelp,
     this.onNetworkSettings,
+    this.outcomes,
+    this.deviceCode,
     this.fonts = const MacPoolFonts(),
     this.now,
     this.topInset = 36,
@@ -83,6 +90,13 @@ class MacPoolRemoteHome extends StatefulWidget {
   /// The host's network and proxy settings. Null: shown as not available.
   final VoidCallback? onNetworkSettings;
 
+  /// What happened to the remote sessions started from here. Null: nothing
+  /// is shown.
+  final SessionOutcomeController? outcomes;
+
+  /// Connecting with a device code. Null: not offered.
+  final DeviceCodeEntry? deviceCode;
+
   final MacPoolFonts fonts;
 
   /// The clock for relative times. Null: [DateTime.now].
@@ -104,6 +118,7 @@ class _Route {
   const _Route(this.page,
       {this.orderId,
       this.otherTools = false,
+      this.focus = 0,
       this.fresh = false,
       this.tab = SettingsTab.account});
 
@@ -112,6 +127,9 @@ class _Route {
 
   /// Detail: scroll to "use another tool".
   final bool otherTools;
+
+  /// Detail: a new value scrolls to "use another tool" again.
+  final int focus;
 
   /// Buy: without the offer to continue an unpaid payment.
   final bool fresh;
@@ -133,16 +151,51 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
   List<_Route> _stack = const [_Route(_Page.list)];
   int _stackGeneration = -1;
 
+  /// The serial of the last session outcome the page stack followed.
+  int _outcomeSerial = 0;
+  int _focusRequests = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.outcomes?.addListener(_onOutcome);
+  }
+
+  @override
+  void didUpdateWidget(MacPoolRemoteHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.outcomes != widget.outcomes) {
+      oldWidget.outcomes?.removeListener(_onOutcome);
+      widget.outcomes?.addListener(_onOutcome);
+    }
   }
 
   @override
   void dispose() {
+    widget.outcomes?.removeListener(_onOutcome);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// A new session outcome: show the machine's detail page under it (the
+  /// list stays below it, for "back").
+  void _onOutcome() {
+    final o = widget.outcomes?.current;
+    if (!mounted) return;
+    if (o == null || o.serial == _outcomeSerial) {
+      setState(() {});
+      return;
+    }
+    _outcomeSerial = o.serial;
+    final id = o.orderId;
+    setState(() {
+      if (id == null) return;
+      _ensureGeneration();
+      final top = _stack.last;
+      if (top.page == _Page.detail && top.orderId == id) return;
+      _stack = [const _Route(_Page.list), _Route(_Page.detail, orderId: id)];
+    });
   }
 
   @override
@@ -197,21 +250,89 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
       });
 
   /// Confirms switching acceleration, then switches; progress and failures
-  /// show on the card and the detail page.
-  Future<void> _toggleAcceleration(
+  /// show on the card and the detail page. True when confirmed.
+  Future<bool> _toggleAcceleration(
       BuildContext context, Order order, bool on) async {
     final machines = widget.machines;
     final entry = machines.entry(order.id);
-    if (entry == null) return;
+    if (entry == null) return false;
     final confirmed = await showAccelerationDialog(
       context,
       order: entry.order,
       on: on,
       canBuy: canBuyTrafficFor(machines, entry),
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted) return false;
     unawaited(machines.setAcceleration(order.id, on));
     widget.onAccelerationConfirmed?.call(entry.order, on);
+    return true;
+  }
+
+  /// "Connect with a device code": asks for the code, then connects.
+  Future<void> _connectByCode(BuildContext context) async {
+    final entry = widget.deviceCode;
+    if (entry == null) return;
+    final id = await showDeviceCodeDialog(context, entry);
+    if (id == null || !mounted) return;
+    entry.onConnect(id);
+  }
+
+  /// The session outcome over the page, with what its buttons do.
+  Widget _outcomePanel(BuildContext context, SessionOutcome o) {
+    final outcomes = widget.outcomes!;
+    final machines = widget.machines;
+    final id = o.orderId;
+    final entry = id == null ? null : machines.entry(id);
+    final canBuy =
+        id != null && entry != null && widget.purchases.offerFor(id).canBuy;
+    void closeAnd(void Function(Order order) then) {
+      outcomes.dismiss();
+      final e = id == null ? null : machines.entry(id);
+      if (e != null) then(e.order);
+    }
+
+    return SessionOutcomePanel(
+      key: ValueKey('macpool-outcome-panel-${o.serial}'),
+      outcome: o,
+      entry: entry,
+      canBuy: canBuy,
+      formatId: widget.deviceCode?.format,
+      actions: SessionOutcomeActions(
+        onClose: outcomes.dismiss,
+        onRetry: () {
+          if (id == null) {
+            outcomes.dismiss();
+            widget.deviceCode?.onConnect(o.peerId);
+          } else {
+            closeAnd(widget.onConnect);
+          }
+        },
+        onBuy: () => closeAnd((order) => _openBuy(order)),
+        onTurnOff: () async {
+          final e = id == null ? null : machines.entry(id);
+          if (e == null) return;
+          if (await _toggleAcceleration(context, e.order, false)) {
+            outcomes.dismiss();
+          }
+        },
+        onUseUu: () => closeAnd((order) => setState(() {
+              _ensureGeneration();
+              _stack = [
+                const _Route(_Page.list),
+                _Route(_Page.detail,
+                    orderId: order.id,
+                    otherTools: true,
+                    focus: ++_focusRequests),
+              ];
+            })),
+        onContactSupport: () =>
+            unawaited(widget.portalLinks.open(WebPaths.help)),
+        onBackToList: () {
+          outcomes.dismiss();
+          _root(const _Route(_Page.list));
+        },
+      ),
+    );
   }
 
   DateTime _now() => (widget.now ?? DateTime.now)();
@@ -241,8 +362,11 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
                   child: ColoredBox(
                     color: tokens.page,
                     child: ListenableBuilder(
-                      listenable: Listenable.merge(
-                          [widget.session, widget.notifications]),
+                      listenable: Listenable.merge([
+                        widget.session,
+                        widget.notifications,
+                        widget.outcomes,
+                      ]),
                       builder: (context, _) => _screen(context, language),
                     ),
                   ),
@@ -297,7 +421,8 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
         final unread = widget.notifications.unreadCount ??
             session.account?.unread ??
             0;
-        return AppShell(
+        final outcome = widget.outcomes?.current;
+        final shell = AppShell(
           key: const ValueKey('macpool-shell'),
           session: session,
           active: section,
@@ -312,6 +437,27 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
             builder: (context) =>
                 _page(context, route, previous, notices),
           ),
+        );
+        // Always a stack, so the shell keeps its state when an outcome
+        // appears over it.
+        return Stack(
+          key: const ValueKey('macpool-shell-stack'),
+          children: [
+            Positioned.fill(child: shell),
+            if (outcome != null)
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable:
+                      Listenable.merge([widget.machines, widget.purchases]),
+                  builder: (context, _) {
+                    final o = widget.outcomes?.current;
+                    return o == null
+                        ? const SizedBox.shrink()
+                        : _outcomePanel(context, o);
+                  },
+                ),
+              ),
+          ],
         );
     }
   }
@@ -341,6 +487,8 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
           onToggleAcceleration: (o, on) => _toggleAcceleration(context, o, on),
           onOpenPortal: widget.onOpenPortal,
           onBuyTraffic: _openBuy,
+          onConnectByCode:
+              widget.deviceCode == null ? null : () => _connectByCode(context),
         );
       case _Page.detail:
         final id = route.orderId!;
@@ -353,6 +501,7 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
           now: _now,
           notices: notices,
           focusOtherTools: route.otherTools,
+          focusRequest: route.focus,
           toolDownloads: session.toolDownloads,
           backLabel: previous?.page == _Page.notifications
               ? _backLabel(s, previous)

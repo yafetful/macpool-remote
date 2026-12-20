@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/macpool/ui/ui.dart';
 import 'package:get/get.dart';
@@ -30,7 +31,8 @@ class MacPoolHostHome extends StatefulWidget {
 class _MacPoolHostHomeState extends State<MacPoolHostHome>
     with AutomaticKeepAliveClientMixin, WindowListener {
   final MacPoolHost _host = MacPoolHost.instance;
-  final _hooks = MainWindowHooks();
+  late final _hooks =
+      MainWindowHooks(onSessionEvent: _host.handleSessionCall);
   late final ForegroundTracker _foreground =
       ForegroundTracker(onChanged: _host.setForeground);
 
@@ -110,6 +112,14 @@ class _MacPoolHostHomeState extends State<MacPoolHostHome>
                   if (uri != null) openInBrowser(uri);
                 },
                 onNetworkSettings: openRustDeskNetworkSettings,
+                outcomes: _host.outcomes,
+                deviceCode: DeviceCodeEntry(
+                  onConnect: (id) => _host.connectByCode(
+                      id, (id) => openDeviceCodeSession(context, id)),
+                  // RustDesk's own ID formatting (groups of three digits).
+                  inputFormatter: IDTextInputFormatter(),
+                  formatId: formatID,
+                ),
                 topInset: topInset,
               ),
             ),

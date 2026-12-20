@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 import 'package:flutter_hbb/macpool/ui/ui.dart';
@@ -108,6 +109,7 @@ class UiHarness {
         NotificationsController(api: api, session: session, now: now);
     preferences =
         MacPoolPreferences(store: cache, language: LanguageChoice.zh);
+    outcomes = SessionOutcomeController(machines: machines, now: now);
   }
 
   Future<bool> _open(Uri u) async {
@@ -130,6 +132,7 @@ class UiHarness {
   late final TrafficPurchaseController purchases;
   late final NotificationsController notifications;
   late final MacPoolPreferences preferences;
+  late final SessionOutcomeController outcomes;
 
   DateTime clock = t0;
   DateTime now() => clock;
@@ -140,6 +143,9 @@ class UiHarness {
   // What the callbacks received.
   final connected = <String>[];
   final toggles = <(String, bool)>[];
+
+  /// What "connect with a device code" received.
+  final codeConnects = <String>[];
   /// What `onOpenUrl` received (downloads, source code).
   final downloads = <String>[];
   var portalOpened = 0;
@@ -192,6 +198,12 @@ class UiHarness {
         onOpenUrl: downloads.add,
         onNetworkSettings:
             networkSettings ? () => networkSettingsOpened++ : null,
+        outcomes: outcomes,
+        deviceCode: DeviceCodeEntry(
+          onConnect: codeConnects.add,
+          inputFormatter: GroupDigitsFormatter(),
+          formatId: groupDigits,
+        ),
       ),
     );
   }
@@ -229,6 +241,7 @@ class UiHarness {
     }
     await settle(tester);
     await tester.pumpWidget(const SizedBox());
+    outcomes.dispose();
     links.dispose();
     purchases.dispose();
     notifications.dispose();
@@ -236,6 +249,33 @@ class UiHarness {
     session.dispose();
     preferences.dispose();
     await tester.pump();
+  }
+}
+
+/// Groups digits by three from the left as RustDesk's formatID does
+/// (`862419305` -> `862 419 305`, `1234567890` -> `1 234 567 890`); anything
+/// that is not only digits and spaces stays as it is. The host passes
+/// RustDesk's own formatter, which the tests cannot import.
+String groupDigits(String id) {
+  final digits = id.replaceAll(RegExp(r'\s'), '');
+  if (!RegExp(r'^[0-9]+$').hasMatch(digits)) return id;
+  if (digits.length <= 3) return digits;
+  final first = digits.length % 3 == 0 ? 3 : digits.length % 3;
+  final parts = [digits.substring(0, first)];
+  for (var i = first; i < digits.length; i += 3) {
+    parts.add(digits.substring(i, i + 3));
+  }
+  return parts.join(' ');
+}
+
+/// [groupDigits] while typing (the caret goes to the end).
+class GroupDigitsFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = groupDigits(newValue.text);
+    return TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
 

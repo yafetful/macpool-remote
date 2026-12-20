@@ -1,7 +1,7 @@
 // Builds the MacPool state for the RustDesk app: the API client, storage
 // and controllers, once per process, plus what happens on a link, a
-// "Connect" click or a change of the foreground state. Imports RustDesk code
-// only through rustdesk_bridge.dart.
+// "Connect" click, a session window's report or a change of the foreground
+// state. Imports RustDesk code only through rustdesk_bridge.dart.
 
 import 'dart:async';
 import 'dart:ffi' show Abi;
@@ -21,6 +21,7 @@ import 'file_stores.dart';
 import 'links.dart';
 import 'macos_keychain.dart';
 import 'rustdesk_bridge.dart';
+import 'session_events.dart';
 import 'windows_dpapi.dart';
 
 /// Timeout of every request this app sends to the portal (the API layer's
@@ -75,6 +76,7 @@ class MacPoolHost {
     required this.notifications,
     required this.portalLinks,
     required this.preferences,
+    required this.outcomes,
   });
 
   factory MacPoolHost._create() {
@@ -111,6 +113,7 @@ class MacPoolHost {
       portalLinks:
           PortalLinks(api: api, session: session, openUrl: openInBrowser),
       preferences: MacPoolPreferences(store: cache),
+      outcomes: SessionOutcomeController(machines: machines),
     );
   }
 
@@ -129,6 +132,10 @@ class MacPoolHost {
   final NotificationsController notifications;
   final PortalLinks portalLinks;
   final MacPoolPreferences preferences;
+
+  /// What to tell the customer when a session could not connect or ended
+  /// unexpectedly, from the session windows' reports.
+  final SessionOutcomeController outcomes;
 
   /// The RustDesk version for About; empty until read.
   final rustDeskVersion = ValueNotifier<String>('');
@@ -157,7 +164,31 @@ class MacPoolHost {
   Future<void> connect(Order order) async {
     final request = connectRequestFor(order);
     if (request == null) return;
+    outcomes.sessionStarted(request.peerId, orderId: order.id);
     await openRemoteSession(request);
+  }
+
+  /// "Connect with a device code": [code] as typed; only digits (and
+  /// spaces) are accepted (checkDeviceCode). [open] starts the session
+  /// (openDeviceCodeSession, which needs the caller's BuildContext).
+  Future<void> connectByCode(
+      String code, Future<void> Function(String id) open) async {
+    final id = checkDeviceCode(code).id;
+    if (id == null) return;
+    outcomes.sessionStarted(id);
+    await open(id);
+  }
+
+  /// A call from a session window that upstream's handler does not know
+  /// (MainWindowHooks.onSessionEvent). Session reports go to [outcomes];
+  /// when one makes an outcome visible, the main window comes to the
+  /// front.
+  Future<dynamic> handleSessionCall(
+      String method, dynamic arguments, int fromWindowId) async {
+    final event = decodeSessionEvent(method, arguments);
+    if (event == null) return null;
+    if (outcomes.handle(event)) mainWindowToFrontForSession();
+    return null;
   }
 
   /// "Rent a Mac" / "Choose a plan".

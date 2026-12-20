@@ -49,6 +49,7 @@ class MachineDetailPage extends StatefulWidget {
     this.toolDownloads = const {},
     this.notices = const [],
     this.focusOtherTools = false,
+    this.focusRequest = 0,
     this.backLabel,
   });
 
@@ -85,6 +86,10 @@ class MachineDetailPage extends StatefulWidget {
   /// Scroll the "use another tool" block into view when the page opens.
   final bool focusOtherTools;
 
+  /// With [focusOtherTools]: a new value scrolls the block into view again
+  /// on a page that is already open.
+  final int focusRequest;
+
   @override
   State<MachineDetailPage> createState() => _MachineDetailPageState();
 }
@@ -106,12 +111,24 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.focusOtherTools) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = _toolsKey.currentContext;
-        if (c != null && mounted) Scrollable.ensureVisible(c);
-      });
+    if (widget.focusOtherTools) _scrollToTools();
+  }
+
+  @override
+  void didUpdateWidget(MachineDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusOtherTools &&
+        (!oldWidget.focusOtherTools ||
+            oldWidget.focusRequest != widget.focusRequest)) {
+      _scrollToTools();
     }
+  }
+
+  void _scrollToTools() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _toolsKey.currentContext;
+      if (c != null && mounted) Scrollable.ensureVisible(c);
+    });
   }
 
   @override

@@ -14,7 +14,10 @@ Every statement carries one of these marks:
   into an app, not run.
 - **[not verified]**: an expectation or a plan; needs a real build on macOS or Windows.
 
-Nothing in this document has been run in a real build yet.
+When this document was first written nothing had run in a real build. Since then sign-in, the
+machine list, secure storage and one-click connection have worked in real builds on macOS and
+Windows (test runs outside this document; the marks in items 1 to 8 were not all updated).
+Items 9 and 10 have not been run in a real build.
 
 ## How the changes are carried
 
@@ -39,24 +42,34 @@ Its edits, all exact-text against 1.5.5 [analysed for the Dart ones]:
 5. `flutter/lib/main.dart` and `flutter/lib/desktop/pages/remote_tab_page.dart`: two debug prints
    no longer print a session window's arguments, which carry the session password (item 2).
 6. `flutter/pubspec.yaml`: `version: 2.0.0+74` (item 11).
+7. `flutter/lib/models/model.dart` (`FfiModel.handleMsgBox`) and
+   `flutter/lib/desktop/pages/remote_page.dart` (`_RemotePageState.dispose`): one call each to
+   `MacPoolSessionReport` (`host/session_report.dart`), which tells the main window about a
+   session's errors, logins and end (item 9). Upstream's behaviour is unchanged.
 
 The host directory is the only part of `lib/macpool` that imports RustDesk code, and only in
-`host_app.dart` (through `rustdesk_bridge.dart`), `host_home.dart`, `rustdesk_bridge.dart` and
-`title_bar.dart`. `test/macpool/host/boundary_test.dart` enforces that. The other host files
+`host_app.dart` (through `rustdesk_bridge.dart`), `host_home.dart`, `rustdesk_bridge.dart`,
+`session_report.dart` (runs in the session windows) and `title_bar.dart`.
+`test/macpool/host/boundary_test.dart` enforces that. The other host files
 (`app_info.dart`, `links.dart`, `foreground.dart`, `file_stores.dart`, `connect_request.dart`,
-`macos_keychain.dart`, `windows_dpapi.dart`) import only Dart, Flutter, `ffi`, `win32` and the
+`session_events.dart`, `macos_keychain.dart`, `windows_dpapi.dart`) import only Dart, Flutter,
+`ffi`, `win32` and the
 MacPool layers; their logic is unit-tested in `test/macpool/host/` (except the two FFI adapters,
 which need their platform).
 
-Analysis results on a copy of the 1.5.5 tree with `rebrand.py <tree> macos` applied (which now
-includes the client module) [analysed]:
+Analysis results on fresh copies of the 1.5.5 tree (`git archive 1.5.5` plus the `hbb_common`
+submodule at its 1.5.5 commit) with `rebrand.py <tree> macos` and `rebrand.py <tree> windows`
+applied (`--check` afterwards: 0 pending, 125 in place for macOS, 140 for Windows), compared with
+an unedited 1.5.5 copy [analysed]:
 
-- `flutter analyze --no-pub lib/macpool test/macpool`: no issues.
+- `flutter analyze --no-pub lib/macpool`: no issues (both trees); the overlay's own tests and
+  analysis (`client/tool/run_tests.sh`) also pass.
 - The edited RustDesk files (`common.dart`, `main.dart`, `desktop_tab_page.dart`,
-  `remote_tab_page.dart`, `tabbar_widget.dart`): 27 issues, the same 27 as the unedited files
-  (upstream's own infos and one warning).
-- Whole app, `flutter analyze --no-pub lib`: 283 issues, 0 errors, 4 warnings; per file
-  identical to the same tree without the client module.
+  `remote_tab_page.dart`, `tabbar_widget.dart`, `models/model.dart`, `remote_page.dart`):
+  39 issues, the same 39 (by file, message and rule) as in the unedited files (upstream's own
+  infos and one warning), on both trees.
+- Whole app, `flutter analyze --no-pub lib` (macOS tree): 283 issues, 0 errors, 4 warnings; per
+  file identical to unedited 1.5.5.
 
 Not analysed: against Flutter 3.44.9, which the macOS arm64 build uses (see "Before a build").
 
@@ -390,54 +403,209 @@ keychain prompt, and the calls are synchronous, so a prompt would block the UI u
 failures count as "nothing stored" in `MacPoolStorage`, so a broken keychain shows the sign-in
 screen instead of crashing [read].
 
-## 9. Session outcome ("could not connect", "disconnected in mid-session") — study only
+## 9. Session outcome ("could not connect", "the session ended")
 
-**What the main window learns today** [read]: nothing per session. Session windows are separate
+**What the main window learned before** [read]: nothing per session. Session windows are separate
 Flutter engines in the same process. They call the main window only for window-level events
 (`kWindowEventShow` / `kWindowEventHide` with the window id, from `windowOnTop` and the tab
 close), `kWindowConnect`, `kWindowBumpMouse` and a few others (`rustDeskWinManager.call(
-WindowType.Main, …)`). `newRemoteDesktop()` returns the window id.
+WindowType.Main, …)`).
 
 **Where the outcome is known** [read]: in the session window. The Rust session sends events to its
 FFI stream; `FfiModel.startEventListener` → `handleMsgBox(evt, sessionId, peerId)`
-(`flutter/lib/models/model.dart`) with `type`, `title`, `text`, `link`, `hasRetry`. Whether the
-session had connected: `ffiModel.pi.isSet` (peer info received). Examples of `text` (all with
-title "Connection Error" unless noted; untranslated keys):
+(`flutter/lib/models/model.dart`) with `type`, `title`, `text`, `link`, `hasRetry`. Texts (all
+untranslated keys):
 
 - From the ID server (`src/client.rs`, punch-hole failure): "ID does not exist", "Remote desktop is
   offline", "Key mismatch", "Key overuse".
 - Connection: "Failed to connect to rendezvous server", "Failed to connect via relay server: …",
-  "Reset by the peer", "Timeout" (`src/client/io_loop.rs`), types `relay-hint` / `relay-hint2`.
-- A close reason sent by the controlled side (`misc::CloseReason`).
-- Password: type `input-password` (none known), `re-input-password` with "Wrong Password".
+  "Reset by the peer", "Timeout" (`src/client/io_loop.rs`, after 30 s without data), types
+  `relay-hint` / `relay-hint2` (`on_establish_connection_error`).
+- A close reason sent by the controlled side (`misc::CloseReason`), as "Connection Error".
+- Login: `re-input-password` (title "Wrong Password", text "Do you want to enter again?", from
+  `handle_login_error`), `input-password` (no password given), other login errors as type `error`
+  with title "Login Error".
+- A successful login: type `success`, "Connected, waiting for image..."
+  (`src/ui_session_interface.rs`, also replayed by `handleCachedPeerData` when a tab moves).
 - Restart: type `restarting` / `restarting-show` (reconnect control, not an error).
-- Upstream auto-retries "Remote desktop is offline" for about 30 s after a session was up
+- `check_if_retry` (`src/client.rs`) sets `hasRetry` for most "Connection Error" texts except
+  offline / not exist / failed / mismatch …; upstream then reconnects on a doubling timer behind its
+  dialog, and auto-retries "Remote desktop is offline" for about 30 s after a session was up
   (`shouldAutoRetryOnOffline`).
 
-**Proposed** [not verified]: one more rebrand edit in `handleMsgBox` (start of the function) and
-in the session close path (`closeConnection` / `FFI.close`) that sends
-`rustDeskWinManager.call(WindowType.Main, 'macpool_session_event', jsonEncode({peer_id, kind:
-'msgbox'|'closed', type, title, text, connected: pi.isSet}))`. The main window receives it in
-`MainWindowHooks.onSessionEvent` (already the fallback of the copied handler); a small controller
-maps it: not connected + error → "could not connect" with the reason category of the design
-(traffic used up from the order's `rd_hub`, offline, network, other with the raw text);
-connected + error or closed → "disconnected". Decide whether upstream's own dialog in the session
-window stays (requirement: session window as upstream) and whether the main window comes to the
-front.
+### Implemented
 
-## 10. Connect by device code — study only
+**Hooks in upstream code** (rebrand edit 8, `rebrand_client.py`) [analysed]. Both call
+`MacPoolSessionReport` (`host/session_report.dart`), which does nothing outside remote-desktop
+session windows (`desktopType != DesktopType.remote`) and sends fire-and-forget
+`rustDeskWinManager.call(WindowType.Main, 'macpool_session_event', <JSON>)`:
 
-Smallest upstream piece [read]: `connect(context, id)` (`flutter/lib/common.dart`), called without
-a password: it strips spaces, handles the `/r` relay suffix and `id@server` through
-`bind.mainHandleRelayId`, and opens the session window, which then asks for the password with
-upstream's dialog. For the field: `IDTextEditingController` / `IDTextInputFormatter` / `formatID`
-(`flutter/lib/common/formatter/id_formatter.dart`). Do not reuse `ConnectionPage`: it brings the
-peer tabs, the status bar with the self-hosting hint and its `Get` registrations.
+1. `FfiModel.handleMsgBox` (`flutter/lib/models/model.dart`), right after it reads `type`, `title`,
+   `text`, `link`, before any of upstream's branches:
 
-Recommendations [not verified]: accept digits and spaces only, so that `id@other-server` cannot
-point a session at another ID server (item 5); put it behind a small entry on the machine list as
-the design says; the password dialog's "Remember password" then stores what the customer typed
-(item 2).
+   ```dart
+       final title = evt['title'];
+       final text = evt['text'];
+       final link = evt['link'];
+       // MacPool Remote: …
+       MacPoolSessionReport.msgbox(peerId, type, title, text,
+           connected: _pi.isSet.isTrue);
+   ```
+
+   Why here: every message box of a session passes through this one function, both those that
+   come from the Rust core (`startEventListener`, `name == 'msgbox'`) and the replay after a tab
+   move; it has the peer id, and `_pi.isSet` says whether the peer's information had arrived
+   (the session was connected). What is reported is decided in `host/session_events.dart`
+   (`sessionReportForMsgbox`): `success` → "connected"; `re-input-password`, `relay-hint`,
+   `relay-hint2`, and `error` with the title "Connection Error" or "Login Error" → "error" with
+   type, title, text. Everything else (password or 2FA prompts, restarts, waiting for the remote
+   side, privacy mode, elevation, file transfer messages) is not reported: the session goes on.
+2. `_RemotePageState.dispose` (`flutter/lib/desktop/pages/remote_page.dart`), right after upstream
+   decides whether the session is really closed:
+
+   ```dart
+     Future<void> dispose() async {
+       final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
+       // MacPool Remote: …
+       if (closeSession) {
+         MacPoolSessionReport.closed(widget.id,
+             connected: _ffi.ffiModel.pi.isSet.isTrue);
+       }
+   ```
+
+   Why here: every way a remote-desktop tab goes away ends in this dispose: the toolbar's close,
+   the tab's close button and menu, the window's close button (`handleWindowCloseButton` →
+   `tabController.clear()`), upstream's own `closeConnection()` (the OK of an error dialog, the
+   "Connecting..." cancel), and closing all sub-windows when the app quits. `closeSessionOnDispose`
+   is upstream's flag for "the tab only moved to another window"
+   (`kWindowEventGetCachedSessionData`); that case is not a close and is not reported.
+
+The two Dart files analyse with the same issues as unedited 1.5.5 (see "How the changes are
+carried").
+
+**Main window** [analysed]: `MainWindowHooks` passes unknown methods to
+`MacPoolHost.handleSessionCall`, which decodes the call (`decodeSessionEvent`) and hands it to
+`SessionOutcomeController` (`state/session_outcome_controller.dart`). `MacPoolHost.connect(order)`
+and `connectByCode` tell the controller first which peer id belongs to which order
+(`sessionStarted`); reports for any other peer are ignored.
+
+**Rules of the controller** [analysed; unit-tested with `fake_async` in
+`test/macpool/state/session_outcome_controller_test.dart`]:
+
+1. The first error of a session (since it last connected) starts finding the reason at once, for a
+   machine: `MachinesController.readOrder` (`GET /api/orders/{id}`, the list shows the order as
+   read).
+   - Traffic used up (`machineViewOf` = `trafficExhausted`: `rd_hub.traffic.exhausted`, or
+     `total_bytes` 0) → "traffic used up".
+   - Any other status than `canConnect` (on hold, moving, reconfiguring/reinstalling, ended or
+     grace over → history, acceleration off, switching, no acceleration, no access) → "the order
+     no longer allows connecting", with the detail page's own note text for that status.
+   - 404 `no_such_order` → "no longer in your account"; other failures → "the reason could not be
+     checked" (the cached entry still allows "Try again").
+   - Still `canConnect`, and this client switched acceleration on and it settled less than
+     `kRelayRegistrationDelay` (3 minutes) before the failure
+     (`MachinesController.accelerationSettledOnAt`, kept until sign-out, also after the progress
+     note is dismissed) → "the Mac may need another 1 to 3 minutes to register", no second read.
+   - Otherwise the order is read again after `kExhaustedRecheckDelay` (1 minute); exhausted or
+     blocked as above, a failure → "could not be checked", still `canConnect` → RustDesk's own
+     reason.
+   - `re-input-password` needs no reading → "wrong password" (document section 7.2, item 4: only
+     the customer can have changed it on the Mac).
+   - A device-code session has no order → RustDesk's own reason at once.
+2. "connected" (RustDesk reconnected on its own, or the customer typed the right password into
+   upstream's box) forgets the error and stops the reading.
+3. Nothing is shown until the session's tab is closed, and only if an error is pending then. The
+   outcome is shown once; a second close report changes nothing; connecting the same machine again
+   hides it; sign-out clears everything.
+4. "Could not connect" when the session never connected, "The session ended" when it had
+   (a "connected" report, or `connected` in the error or close report).
+
+RustDesk's texts map to short sentences (`upstreamFailureOf`): offline, ID not found, MacPool's
+servers unreachable ("rendezvous"/"relay"), timeout, wrong password, refused/reset, other (shown
+as RustDesk wrote it). The raw text is shown under "Message from RustDesk" with a copy button for
+support.
+
+**Decision: RustDesk's own dialog stays** [read]. The session window is not changed at all; the
+hooks only report. Upstream's dialog (with its retry countdown where `hasRetry`) remains the place
+where the customer can retry or type a password. The MacPool screen appears in the main window
+only after the customer closed that dialog or the session window, so it never sits in front of a
+session that is still retrying (product rule 4), and nothing reconnects behind it. The cost: two
+dialogs in sequence (upstream's terse one, then ours with the reason).
+
+**Decision: customer close vs. unexpected end** [read]: there is no signal that says "the customer
+closed it"; all closes end in the same dispose. The conservative rule above is used: the screen is
+shown only when an error was reported and not followed by a successful login. Consequences: a
+customer closing a working session sees nothing; a customer closing the window while an error is
+shown sees the screen once (it did end because of the error); a session that ends without any
+message box (e.g. upstream's `close_connection` event, used for non-default connection types in
+`src/flutter.rs`) shows nothing.
+
+**Main window to the front** [analysed]: when a close report makes an outcome visible,
+`mainWindowToFrontForSession()` (`rustdesk_bridge.dart`) first calls
+`rustDeskWinManager.registerActiveWindow(kWindowMainId)` synchronously (it adds the window before
+its first `await`), then `windowOnTop(null)`. Reason [read]: the closing session window sends
+`kWindowEventHide` after our report on the same channel (`_DesktopTabState.onWindowClose`); if the
+main window was closed to hidden and not registered as active by then, `onActiveWindowChanged()`
+would quit the app. That the order of the two calls holds in practice is [not verified].
+
+**UI** [analysed; widget tests in `test/macpool/ui/session_outcome_test.dart`, screenshots
+`b4-*`, `b11-*`]: `MacPoolRemoteHome(outcomes:)` opens the machine's detail page (list below it)
+from whatever section was shown and draws `SessionOutcomePanel` over the window (a veil and a
+card, as the designs' dialogs). Per reason:
+
+| Reason | Text | Actions |
+|---|---|---|
+| checking | spinner, "Checking the reason with MacPool…", RustDesk's reason | Close |
+| traffic used up | used up / no traffic yet; buy hint or "can't be bought now", UU not affected by the switch | Buy traffic (when `offerFor().canBuy`), Use UU Remote (when `otherTools` ≠ none; closes and scrolls to the detail page's block), "Turn off acceleration and use another tool" (the existing confirmation, `offExhausted` variant), Contact support when nothing can be bought |
+| registering | "may need another 1 to 3 minutes … wait and try again" | Close, Retry |
+| order blocked | the detail page's note for the status | View details (closes) |
+| order gone | "no longer in your list" | Back to my machines |
+| could not be checked | "MacPool can't be reached … try again with the saved details", RustDesk's reason and message | Close, Retry |
+| wrong password | "The Mac did not accept the remote password from your account … only when RustDesk's password was changed on the Mac … MacPool cannot know it"; "a password box appears, type the password you set" | Close, Connect again |
+| RustDesk's reason | short sentence, "try again; if it keeps failing contact support", message | Contact support (`PortalLinks.open('/help')`), Close, Retry |
+
+The wrong-password screen never mentions the portal, support or resetting (a test checks the texts
+in both languages). "Retry" calls the host's `connect(order)`, which still requires `canConnect`.
+
+**Risks / not verified**: everything about the real session windows: that the hooks run as read
+(including on Windows when the window is closed from the taskbar), that `invokeMethod` from a
+closing window is delivered before its engine goes away, the ordering with `kWindowEventHide`, and
+which texts real failures produce (in particular when the relay cuts a session for traffic: expected
+"Reset by the peer" or "Timeout" followed by relay connection failures) [not verified].
+
+## 10. Connect by device code
+
+**Upstream pieces** [read]: `connect(context, id)` (`flutter/lib/common.dart`), called without a
+password: it strips spaces, handles the `/r` relay suffix and `id@server` through
+`bind.mainHandleRelayId`, and in the main window calls `connectMainDesktop`, which opens the session
+window; the session then asks for the password with upstream's dialog (`input-password`).
+`IDTextInputFormatter` / `formatID` (`flutter/lib/common/formatter/id_formatter.dart`) group the
+digits by three. `ConnectionPage` is not reused (peer tabs, status bar, `Get` registrations).
+
+**Implemented** [analysed]:
+
+- Entry: a quiet "Connect with a device code" link under the machine list (design B9's place),
+  shown when the list is ready or failed (`MachineListPage.onConnectByCode`).
+- Dialog (`ui/device_code.dart`): one field with upstream's `IDTextInputFormatter` (passed in by
+  `host_home.dart`; the UI layer cannot import RustDesk), Cancel / Connect. The design's recent
+  devices, file transfer and in-app password box are not built: the password is asked by
+  upstream's box in the session window.
+- Accepted input (`state/device_code.dart`, `checkDeviceCode`): digits and whitespace only, 6 to 10
+  digits after removing spaces. Digit-only RustDesk IDs are automatic ones [read in
+  `libs/hbb_common/src/config.rs`: MAC-derived, 29 bits, at most 9 digits; changed or mobile IDs
+  are random 10-digit numbers; chosen IDs must start with a letter]. Anything with `@`, `/r`,
+  letters or dots is refused with "A device code has digits only", so a typed value cannot point
+  the session at another ID server or force a route (item 5).
+- Start: `MacPoolHost.connectByCode` checks again, tells the outcome controller (no order), and
+  calls `openDeviceCodeSession(context, id)` → upstream's `connect(context, id)`. No forced relay:
+  the same built-in servers as every session.
+- Failures: the generic part of item 9 (RustDesk's reason; for "ID does not exist" / "offline" also
+  "check the code and make sure that device uses MacPool's route"); Retry connects the same code
+  again. A rejected password there is "The password was not accepted".
+
+**Risks** [read]: if the customer ticks "Remember password" in upstream's dialog, RustDesk stores
+the hash of that password for the peer, as in item 2. Whether 6 digits is ever too strict for a
+real MAC-derived ID (about 2 in 10 000 are shorter) [not verified].
 
 ## 11. Version: 2.0.0 for the app, 1.5.5 for peers
 
@@ -519,3 +687,42 @@ Windows (x86_64):
 4. `%APPDATA%\MacPool\MacPool Remote\macpool\secrets\*.secret` exist and contain no readable token;
    restart stays signed in; another Windows user cannot use them.
 5. Items 4 to 11 of the macOS list; file properties say 2.0.0, Add/Remove Programs says 1.5.5.
+
+Session outcome and device code (items 9 and 10), on macOS and on Windows. Use the test portal's
+order that carries a real Mac's connection details, a second machine you may disconnect, and a
+second computer with RustDesk on our servers for the device code:
+
+1. Customer close: connect, work, close with the toolbar's close, the tab's close button and the
+   window's close button (Windows: also from the taskbar). The main window must not come up and no
+   screen appears.
+2. Traffic cut mid-session: while connected, use up the order's traffic on the test portal's
+   developer page. Expected: upstream's error dialog in the session window (note the exact text and
+   whether it counts down to a retry); close it. The main window comes to the front on the
+   machine's detail page with "The session ended" and, within about a minute, "used up" with Buy /
+   Use UU Remote / Turn off. Check that nothing reconnects after the window closed, and that Buy
+   opens the buy page.
+3. Traffic used up before connecting (portal already says exhausted, list not refreshed yet): the
+   click fails; after closing upstream's dialog: "Could not connect", "used up" at once.
+4. Registration delay: switch acceleration on in the app, connect right after it says settled.
+   If it fails: "may need another 1 to 3 minutes". Retry after a few minutes connects.
+5. Order state: end or change the order on the test portal's admin between the list read and the
+   click (or while connected); the screen says the detail page's text for the new state.
+6. Portal unreachable: block the portal's address (hosts file or firewall), make a session fail
+   (e.g. power off the Mac's network): "the reason could not be checked"; Retry uses the saved
+   details.
+7. Wrong password: change RustDesk's permanent password on the Mac, connect. Upstream's password
+   box must appear in the session window; typing the new password connects (no screen afterwards);
+   cancelling it shows the wrong-password screen, which mentions neither the portal nor resetting.
+   Change the password back afterwards.
+8. Main window hidden: close the main window to hidden, make a session fail and close the session
+   window. The app must not quit; the main window comes back with the screen. Also with the main
+   window minimised.
+9. Two sessions in one window (connect a second machine while the first is open): an error in one
+   tab and closing that tab shows the screen for that machine only; moving a tab to a new window
+   shows nothing.
+10. Device code: "Connect with a device code" under the list; letters, `@host`, `/r` and fewer than
+    six digits are refused in the dialog; a valid code opens upstream's session window with its
+    password box; a wrong code ("ID does not exist") or an offline device shows the device-code
+    screen after closing upstream's dialog; Retry tries the same code.
+11. Note for each failure the text upstream showed and the reason our screen gave; report texts
+    that ended as "other".

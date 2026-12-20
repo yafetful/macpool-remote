@@ -16,6 +16,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hbb/macpool/api/api.dart';
+import 'package:flutter_hbb/macpool/state/state.dart';
 import 'package:flutter_hbb/macpool/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -270,6 +272,71 @@ Future<void> _tapOp(WidgetTester t, String op) async {
   await UiHarness.settle(t);
 }
 
+
+
+// Session outcome (B4, B11) and device code (B9) -----------------------------
+
+const _sessionId = 'MP-261218-8K2F';
+const _sessionPeer = '128507336';
+
+/// Signed in; a session to [_sessionId] failed with [text] (after being
+/// connected when [connected]); the order reads as [read], or fails with
+/// [readFailure]; then the session window was closed. [recheck]: the
+/// minute until the second read passed before that.
+Future<UiHarness> _session(WidgetTester t, Brightness b, MacPoolLanguage l,
+    {Map<String, dynamic>? read,
+    http.Response Function(http.Request r)? readFailure,
+    String type = 'error',
+    String text = 'Reset by the peer',
+    bool connected = false,
+    bool recheck = false,
+    void Function(FakePortal p)? configure,
+    Future<void> Function(WidgetTester t, UiHarness h)? before}) async {
+  final listed =
+      _machine(_sessionId, hub: rdHubJson(traffic: traffic(62.8, 100)));
+  final h = await _signedIn(t, b, l, orders: [listed], configure: (p) {
+    if (readFailure != null) {
+      p.on('GET /api/orders/$_sessionId', readFailure);
+    } else {
+      p.json('GET /api/orders/$_sessionId', read ?? listed);
+    }
+    configure?.call(p);
+  });
+  if (before != null) await before(t, h);
+  h.outcomes.sessionStarted(_sessionPeer, orderId: _sessionId);
+  if (connected) h.outcomes.handle(const SessionEvent.connected(_sessionPeer));
+  h.outcomes.handle(SessionEvent.error(_sessionPeer,
+      type: type, title: 'Connection Error', text: text, connected: connected));
+  await UiHarness.settle(t);
+  if (recheck) await h.elapse(t, kExhaustedRecheckDelay);
+  h.outcomes.handle(SessionEvent.closed(_sessionPeer, connected: connected));
+  await UiHarness.settle(t);
+  return h;
+}
+
+Map<String, dynamic> _sessionRead({Map<String, dynamic>? hub,
+        bool onHold = false}) =>
+    _machine(_sessionId, hub: hub, onHold: onHold);
+
+final _usedUp = rdHubJson(traffic: traffic(100, 100, exhausted: true));
+
+/// Signed in with two machines, the device-code dialog open.
+Future<UiHarness> _codeDialog(WidgetTester t, Brightness b, MacPoolLanguage l,
+    {String? typed, bool submit = false}) async {
+  final h = await _signedIn(t, b, l, orders: [
+    _machine(_sessionId, hub: rdHubJson(traffic: traffic(62.8, 100))),
+  ]);
+  await _openDialog(t, 'macpool-connect-by-code');
+  if (typed != null) {
+    await t.enterText(find.byKey(const ValueKey('macpool-code-field')), typed);
+    await t.pump();
+  }
+  if (submit) {
+    await t.tap(find.byKey(const ValueKey('macpool-code-connect')));
+    await t.pump();
+  }
+  return h;
+}
 
 // Buying traffic, notifications, settings ---------------------------------
 
@@ -904,6 +971,111 @@ void main() {
             _machine('MP-261201-7512',
                 hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
         size: const Size(800, 600));
+    // Could not connect (B4), the session ended (B11), device code (B9).
+    _screen('b4-exhausted', (t, b, l) => _session(t, b, l,
+        read: _sessionRead(hub: _usedUp)),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen(
+        'b4-exhausted-no-buy',
+        (t, b, l) => _session(t, b, l,
+            read: _sessionRead(hub: _usedUp),
+            configure: (p) => p.json('GET /api/plans', plansJson(open: false))),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b4-no-traffic',
+        (t, b, l) => _session(t, b, l,
+            read: _sessionRead(
+                hub: rdHubJson(giftGb: 0, traffic: traffic(0, 0)))));
+    _screen(
+        'b4-registering',
+        (t, b, l) => _session(t, b, l, text: 'Remote desktop is offline',
+                before: (t, h) async {
+              h.portal.json('POST /api/orders/$_sessionId/rd-hub',
+                  {'order_id': _sessionId, 'on': true}, 202);
+              h.machines.setAcceleration(_sessionId, true).ignore();
+              await UiHarness.settle(t);
+              await h.elapse(t, kRdHubSettlePollInterval);
+              h.machines.dismissAcceleration(_sessionId);
+            }),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b4-blocked-accel-off',
+        (t, b, l) => _session(t, b, l,
+            read: _sessionRead(hub: rdHubJson(on: false, traffic: null))));
+    _screen('b4-blocked-on-hold',
+        (t, b, l) => _session(t, b, l, read: _sessionRead(onHold: true)),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b4-gone',
+        (t, b, l) => _session(t, b, l,
+            readFailure: (_) => errorResponse(404, 'no_such_order')));
+    _screen('b4-unchecked',
+        (t, b, l) => _session(t, b, l, text: 'Timeout', readFailure: networkDown),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b4-wrong-password',
+        (t, b, l) => _session(t, b, l,
+            type: 're-input-password', text: 'Do you want to enter again?'),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b4-upstream-offline',
+        (t, b, l) => _session(t, b, l,
+            text: 'Remote desktop is offline', recheck: true),
+        languages: MacPoolLanguage.values);
+    _screen('b4-upstream-other',
+        (t, b, l) => _session(t, b, l, text: 'Key mismatch', recheck: true));
+    _screen('b4-checking', (t, b, l) => _session(t, b, l, text: 'Timeout'),
+        languages: MacPoolLanguage.values);
+    _screen('b4-narrow',
+        (t, b, l) => _session(t, b, l, read: _sessionRead(hub: _usedUp)),
+        size: const Size(800, 600), brightness: Brightness.values);
+    _screen(
+        'b11-ended-exhausted',
+        (t, b, l) => _session(t, b, l,
+            read: _sessionRead(hub: _usedUp), connected: true),
+        brightness: Brightness.values,
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b11-ended-upstream',
+        (t, b, l) => _session(t, b, l,
+            text: 'Reset by the peer', connected: true, recheck: true),
+        languages: MacPoolLanguage.values);
+    _screen('b11-ended-narrow',
+        (t, b, l) => _session(t, b, l,
+            text: 'Reset by the peer', connected: true, recheck: true),
+        size: const Size(800, 600), brightness: Brightness.values);
+    _screen('b9-list-entry', (t, b, l) => _signedIn(t, b, l, orders: [
+          _machine(_sessionId, hub: rdHubJson(traffic: traffic(62.8, 100))),
+          _machine('MP-261208-3P7M',
+              zh: '标准版',
+              en: 'Standard',
+              hub: rdHubJson(traffic: traffic(95.9, 100))),
+        ]),
+        languages: MacPoolLanguage.values);
+    _screen('b9-code', (t, b, l) => _codeDialog(t, b, l),
+        brightness: Brightness.values, languages: MacPoolLanguage.values);
+    _screen('b9-code-typed', (t, b, l) => _codeDialog(t, b, l, typed: '862419305'));
+    _screen('b9-code-incomplete',
+        (t, b, l) => _codeDialog(t, b, l, typed: '86241', submit: true),
+        languages: MacPoolLanguage.values);
+    _screen('b9-code-not-digits',
+        (t, b, l) => _codeDialog(t, b, l, typed: '862419305@x', submit: true));
+    _screen('b9-code-narrow', (t, b, l) => _codeDialog(t, b, l),
+        size: const Size(800, 600), brightness: Brightness.values);
+    _screen('b9-code-failed', (t, b, l) async {
+      final h = await _signedIn(t, b, l, orders: [
+        _machine(_sessionId, hub: rdHubJson(traffic: traffic(62.8, 100))),
+      ]);
+      h.outcomes.sessionStarted('862419305');
+      h.outcomes.handle(const SessionEvent.error('862419305',
+          type: 'error',
+          title: 'Connection Error',
+          text: 'Remote desktop is offline'));
+      h.outcomes.handle(const SessionEvent.closed('862419305'));
+      await UiHarness.settle(t);
+      return h;
+    }, brightness: Brightness.values, languages: MacPoolLanguage.values);
     // Buying traffic (B5).
     _screen('b5-buy', (t, b, l) => _buy(t, b, l),
         brightness: Brightness.values, languages: MacPoolLanguage.values);

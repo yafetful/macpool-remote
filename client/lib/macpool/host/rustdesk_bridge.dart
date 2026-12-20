@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
@@ -39,6 +40,15 @@ Future<void> openRemoteSession(MacPoolConnectRequest request) =>
       isSharedPassword: true,
     );
 
+/// "Connect with a device code": opens RustDesk's session window for [id]
+/// through upstream's connect() (common.dart), the entry point of its own
+/// ID field, without a password, so upstream's password box asks for it.
+/// [id] has been checked to be digits only (checkDeviceCode), so connect()'s
+/// handling of `id@server` and the `/r` suffix never applies; spaces are
+/// removed there. [context] is not used on desktop.
+Future<void> openDeviceCodeSession(BuildContext context, String id) =>
+    connect(context, id);
+
 /// The RustDesk version of the Rust library (`crate::VERSION`), which is
 /// what remote peers see. Shown on the About page next to this app's own
 /// version.
@@ -46,6 +56,18 @@ Future<String> readRustDeskVersion() => bind.mainGetVersion();
 
 /// Brings the main window to the front (upstream's windowOnTop(null)).
 Future<void> mainWindowToFront() => windowOnTop(null);
+
+/// Brings the main window to the front for a session that failed or ended,
+/// reported by a session window that is closing. The main window is
+/// registered as active first, synchronously: the closing window's
+/// kWindowEventHide follows on the same channel, and if the hidden main
+/// window were not active by then, upstream's onActiveWindowChanged()
+/// would quit the app (no window left). registerActiveWindow() adds the
+/// window before its first await.
+void mainWindowToFrontForSession() {
+  unawaited(rustDeskWinManager.registerActiveWindow(kWindowMainId));
+  unawaited(windowOnTop(null));
+}
 
 /// Opens RustDesk's settings page (a tab of the main window, as upstream)
 /// on the network tab: proxy settings. The ID/relay server fields there are
@@ -76,13 +98,14 @@ void unregisterServiceStoppedFlag() {
 /// the app when no window is left, and the uni-links stream.
 ///
 /// The method handler is a copy of upstream's for 1.5.5, with the same
-/// methods and behaviour; [onSessionEvent] is the place for the future
-/// session-outcome calls (client/INTEGRATION.md, item 9).
+/// methods and behaviour; calls it does not know go to [onSessionEvent]:
+/// the session windows' reports (session_report.dart, client/INTEGRATION.md
+/// item 9).
 class MainWindowHooks {
   MainWindowHooks({this.onSessionEvent});
 
-  /// Called with calls this copy does not know (none from upstream's
-  /// session windows today).
+  /// Called with calls this copy does not know: none from upstream's
+  /// session windows, only the MacPool session reports.
   final Future<dynamic> Function(String method, dynamic arguments,
       int fromWindowId)? onSessionEvent;
 

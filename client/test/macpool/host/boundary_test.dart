@@ -13,6 +13,7 @@ const _hostFilesWithAppImports = {
   'host_app.dart', // through rustdesk_bridge.dart only
   'host_home.dart',
   'rustdesk_bridge.dart',
+  'session_report.dart', // runs in the session windows
   'title_bar.dart',
 };
 

@@ -72,6 +72,14 @@ them in it:
    directly. Failures are typed (offline, rejected, signed out, browser not opened); when no
    link can be had, `openWithoutSignIn()` opens the plain page and the portal asks the customer
    to sign in there.
+8. `SessionOutcomeController`: what to tell the customer when a remote session could not connect
+   or ended unexpectedly. It takes the session windows' reports (error, connected, closed) for the
+   sessions the host started, finds the reason by reading the order again
+   (`MachinesController.readOrder`: traffic used up, the order's state, "acceleration was switched
+   on moments ago" within `kRelayRegistrationDelay` of a switch this client made, a second read
+   after `kExhaustedRecheckDelay`, the portal unreachable, a rejected password) or else maps
+   RustDesk's own text, and shows the result only after the session's tab was closed with an
+   error pending, once. `device_code.dart`: which device codes are accepted (digits only, 6 to 10).
 
 ## UI layer
 
@@ -127,15 +135,21 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    choose, kept in the non-secret store and kept on sign-out), the host's network settings, and
    About: version, "check for updates", the RustDesk version, the AGPL-3.0 licence, the link to
    the source code and RustDesk's repository, and the third-party notices (`licenses.dart`).
-9. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
+9. `session_outcome.dart`: "could not connect" / "the session ended" over the machine's detail
+   page, per reason, with buy traffic, use UU Remote, turn off acceleration, retry and contact
+   support where they apply. `device_code.dart`: "connect with a device code", a quiet entry under
+   the machine list and a dialog with one field (RustDesk's own ID formatter is passed in by the
+   host; the password is asked by RustDesk's own box).
+10. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
    screen, the sign-in screen or the shell from the `SessionController` and keeps a stack of
    pages per sidebar section (list, detail, buy, notifications, settings), by order id, so a
    page follows list refreshes and says so when the order has left the list. It confirms
    acceleration switches, opens portal pages through `PortalLinks` and takes language and
    appearance from `MacPoolPreferences`. What only the host can do is a callback: `onConnect`,
    `onOpenPortal`, `onOpenUrl` (downloads, source code), optional `onAccelerationConfirmed`,
-   `onOpenHelp` and `onNetworkSettings`. Mount it below a `MaterialApp`; it brings its own
-   theme.
+   `onOpenHelp` and `onNetworkSettings`, and the optional `outcomes` (session outcomes, shown over
+   the detail page it opens) and `deviceCode` (the device-code entry). Mount it below a
+   `MaterialApp`; it brings its own theme.
 
 What can be done with a machine is taken from the API layer's `MachineView` only; the card
 and the detail page decide how it looks, not what is allowed. MacPool Remote connects only
@@ -169,7 +183,7 @@ The same settings can be passed as `--dart-define`s instead of environment varia
 `MacPoolHostHome` (`host_home.dart`) is the home tab of RustDesk's main window; the rebrand tool
 (`rebrand/rebrand_client.py`, applied for macOS and Windows) puts it there and makes the other
 edits to RustDesk's files. Of the host files only `host_app.dart` (through `rustdesk_bridge.dart`),
-`host_home.dart`, `rustdesk_bridge.dart` and `title_bar.dart` import the app;
+`host_home.dart`, `rustdesk_bridge.dart`, `session_report.dart` and `title_bar.dart` import the app;
 `test/macpool/host/boundary_test.dart` checks that nothing else does.
 
 1. `app_info.dart`: the app's own version (`2.0.0`, separate from RustDesk's), the URL scheme, the
@@ -187,7 +201,12 @@ edits to RustDesk's files. Of the host files only `host_app.dart` (through `rust
    change on Windows. No new package: `dart:ffi` with the `ffi` and `win32` packages the app
    already depends on.
 6. `title_bar.dart`: the window's drag area and (Windows) window buttons over the home.
-7. `host_app.dart`, `host_home.dart`: the process-wide state and the widget. The API client is
+7. `session_events.dart`, `session_report.dart`: the session windows' reports to the main window
+   (a connection error, a login, the end of a session's tab), sent from two hooks the rebrand puts
+   into RustDesk's `FfiModel.handleMsgBox` and `_RemotePageState.dispose`, over RustDesk's own
+   inter-window call channel; RustDesk's dialogs in the session window stay as they are.
+   `connectByCode` opens a session for a device code through RustDesk's `connect()`.
+8. `host_app.dart`, `host_home.dart`: the process-wide state and the widget. The API client is
    built with a 15-second request timeout (`kMacPoolRequestTimeout`; the API layer's default
    stays 30), so that while the portal is unreachable a failed refresh is noticed sooner.
 

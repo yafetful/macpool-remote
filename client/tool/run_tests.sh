@@ -53,7 +53,7 @@ if [[ "${SKIP_ANALYZE:-0}" != 1 ]]; then
     flutter analyze --no-pub lib/macpool test/macpool
   else
     # Keep in step with test/macpool/host/boundary_test.dart.
-    app_coupled=(host_app.dart host_home.dart rustdesk_bridge.dart title_bar.dart)
+    app_coupled=(host_app.dart host_home.dart rustdesk_bridge.dart session_report.dart title_bar.dart)
     targets=(lib/macpool/api lib/macpool/state lib/macpool/ui test/macpool)
     for f in lib/macpool/host/*.dart; do
       skip=0
