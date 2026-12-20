@@ -71,7 +71,8 @@ which need their platform).
 
 Analysis results on fresh copies of the 1.5.5 tree (`git archive 1.5.5` plus the `hbb_common`
 submodule at its 1.5.5 commit) with `rebrand.py <tree> macos` and `rebrand.py <tree> windows`
-applied (`--check` afterwards: 0 pending, 126 in place for macOS, 151 for Windows; a second
+applied (`--check` afterwards: 0 pending, 126 in place for macOS, 151 for Windows, at the time;
+136 and 161 with the phone layout and the Android host files of part 2; a second
 apply changes nothing), compared with an unedited 1.5.5 copy [analysed]:
 
 - `flutter analyze --no-pub lib/macpool`: no issues (both trees); the overlay's own tests and
@@ -1300,7 +1301,51 @@ desktop builds (3.24.5 Windows, 3.44.9 macOS) are unaffected by part 2: no share
 
 ## Build results (Android)
 
-BUILD_RESULTS_PLACEHOLDER
+Built 2026-12-20 from commit 762f3bf of this branch (`rebrand.py <tree> android` on a clean 1.5.5
+checkout with submodules, then upstream's Android job: cargo-ndk, `flutter build apk --release
+--split-per-abi` with Flutter 3.24.5, re-signed with the same key as the 1.5.5 APKs). Release
+APKs, not run anywhere [built]:
+
+| File | Size (bytes) | SHA-256 |
+|---|---|---|
+| `MacPoolRemote-2.0.0-arm64-v8a.apk` | 28 398 357 | `1c3c84ceef086b2c3df902aad33d48ce8fb547f82c7ab70e7e1fc9c352cd18a1` |
+| `MacPoolRemote-2.0.0-x86_64.apk` | 27 960 073 | `49ec7c1fbf33860819d35166a998b62b24b9183058af1d64b9cc82403c137065` |
+
+Read from the APKs with the SDK's `aapt2` and `apksigner` [built]:
+
+- `package: io.macpool.remote`, `versionName 2.0.0`, `versionCode 2074` (arm64-v8a) / `4074`
+  (x86_64); the 1.5.5 APKs: 2073 / 4073. `minSdkVersion 22`, `targetSdkVersion 36`, label
+  "MacPool Remote".
+- Signing certificate SHA-256 `ea2d70fc1fdc41372635ccdaf8a8f8ae833ee808ebd1c48dcaa5e94a8669bdaf`, the
+  same as both 1.5.5 APKs (v1, v2 and v3 signatures verify).
+- Merged manifest, permissions: 1.5.5 had `ACCESS_NETWORK_STATE`, `CAMERA`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`,
+  `FOREGROUND_SERVICE_SPECIAL_USE`, `INTERNET`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`,
+  `RECORD_AUDIO`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `SYSTEM_ALERT_WINDOW`, `WAKE_LOCK` and
+  `io.macpool.remote.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx); 2.0 has
+  `ACCESS_NETWORK_STATE`, `INTERNET`, `RECORD_AUDIO`, `WAKE_LOCK` and the androidx one.
+- Components: `MainActivity` (exported, `launchMode` singleTask, intent filters MAIN/LAUNCHER and
+  VIEW/DEFAULT/BROWSABLE with scheme `macpoolremote`), `PermissionRequestTransparentActivity`
+  (not exported), and what the libraries merge in (url_launcher's `WebViewActivity`, the image
+  picker's file provider and the androidx startup provider with `io.macpool.remote.` authorities,
+  `ProfileInstallReceiver` guarded by `android.permission.DUMP`, the barcode library's
+  `CaptureActivity`, a Play-services metadata service; none exported except the profile
+  receiver). No `MainService`, `FloatingWindowService`, `InputService` or `BootReceiver`.
+- `android:allowBackup="false"`; `android:dataExtractionRules` points at
+  `xml/macpool_data_extraction_rules` (its content is in the APK as written).
+- `MacPoolChannel` and its method names are in the dex; `librustdesk.so` contains our three ID
+  servers and key and none of upstream's server, key or update URL; the Dart code (`libapp.so`)
+  contains `https://macpool.io` and not the test portal's address.
+
+The build script's checks (package, label, versionCode/versionName against 1.5.5, the forbidden
+components and permissions, `allowBackup`, servers and key, the portal address) pass for both
+ABIs. Analysis: `flutter analyze --no-pub lib/macpool` in the rebranded Android tree, no issues
+(Flutter 3.24.5); the edited RustDesk files (`main.dart`, `common.dart`,
+`mobile/pages/remote_page.dart`, `models/model.dart`) have the same 35 upstream issues as without
+part 2. `rebrand.py --check` on fresh 1.5.5 copies: android 0 pending, 172 in place; macOS 136 and
+Windows 161 in place (126 and 151 on `main`; the difference is the 10 new overlay files, eight of
+the phone layout and two of the Android host; every other file of those trees is identical to
+`main`'s result).
 
 ## First-run checklist (Android)
 
