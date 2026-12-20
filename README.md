@@ -3,12 +3,12 @@
 MacPool Remote is a remote desktop client for MacPool customers. It is built on
 [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5.
 
-- **2.0** (macOS and Windows): a client for MacPool accounts. The customer signs in to their
+- **2.0** (macOS, Windows and Android): a client for MacPool accounts. The customer signs in to their
   MacPool account in the browser, sees their rented Macs and connects with one click over
   MacPool's relay. The home of RustDesk's desktop app is replaced by MacPool's own screens
   (`client/`); RustDesk's session window is unchanged. It only controls: it cannot be connected to.
-- **1.5.5** (the first release, and still the Android build): RustDesk with its own name, icons
-  and identifiers, built-in ID/relay servers and key, and no upstream update check.
+- **1.5.5** (the first release): RustDesk with its own name, icons and identifiers, built-in
+  ID/relay servers and key, and no upstream update check.
 
 RustDesk is licensed under AGPL-3.0, and so is MacPool Remote. This repository is the corresponding
 source of the binaries we distribute.
@@ -23,7 +23,7 @@ trademark of its owners; the name appears here only to say what this software is
 | `main` | This file, the build notes, the tool that applies our changes (`rebrand/`), the 2.0 client's own code and its tests (`client/`), and our patch to the relay server (`server/`) |
 | [`macos`](../../tree/macos) | Complete source tree the macOS build was made from (head: 2.0.0; the commit before it: 1.5.5) |
 | [`windows`](../../tree/windows) | Complete source tree the Windows build was made from (head: 2.0.0; the commit before it: 1.5.5) |
-| [`android`](../../tree/android) | Complete source tree the Android build was made from (1.5.5) |
+| [`android`](../../tree/android) | Complete source tree the Android build was made from (head: 2.0.0; the commit before it: 1.5.5) |
 | [`upstream-1.5.5`](../../tree/upstream-1.5.5) | The unmodified RustDesk 1.5.5 sources the three branches above start from |
 
 Each source branch starts from `upstream-1.5.5`, one commit that imports the unmodified RustDesk 1.5.5 sources
@@ -43,6 +43,11 @@ Version 2.0.0 (the app's own version; peers still see RustDesk 1.5.5), built 202
 |---|---|---|---|
 | `MacPoolRemote-2.0.0-arm64.dmg` | macOS 12.3+, Apple silicon | `macos` | `41829c665323d85a99b593de5268e54dc8402bfcabf9da562c03b4091cc64839` |
 | `MacPoolRemote-2.0.0-x86_64.exe` | Windows 10/11, 64-bit (installer) | `windows` | `ef3010c74e0d4569a50a28fa0c05661779e9b53d458c5c2b8f450d1f9fae050c` |
+| `MacPoolRemote-2.0.0-arm64-v8a.apk` | Android 5.1+, arm64 | `android` | `1c3c84ceef086b2c3df902aad33d48ce8fb547f82c7ab70e7e1fc9c352cd18a1` |
+| `MacPoolRemote-2.0.0-x86_64.apk` | Android 5.1+, x86_64 (emulators) | `android` | `49ec7c1fbf33860819d35166a998b62b24b9183058af1d64b9cc82403c137065` |
+
+The Android 2.0.0 packages were built on the same day from `main` at the tag `v2.0.0-android`
+(the desktop packages' sources plus the phone layout and the Android glue).
 
 What 2.0 changes in RustDesk's own files, why, and what has been verified in real builds:
 [client/INTEGRATION.md](client/INTEGRATION.md). The client's own code: [client/README.md](client/README.md).
