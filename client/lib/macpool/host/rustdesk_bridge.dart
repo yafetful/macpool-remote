@@ -1,6 +1,7 @@
 // The calls into the RustDesk app that the MacPool host needs. Unlike the
 // rest of lib/macpool, this file imports RustDesk code; keep every such
-// call here or in host_home.dart / title_bar.dart.
+// call here or in host_home.dart / title_bar.dart (desktop) and
+// mobile_host_home.dart (Android).
 
 import 'dart:async';
 import 'dart:convert';
@@ -9,7 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart'
+    show DesktopSettingPage, SettingsTabKey, changeSocks5Proxy;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
@@ -40,12 +42,32 @@ Future<void> openRemoteSession(MacPoolConnectRequest request) =>
       isSharedPassword: true,
     );
 
+/// Android: opens RustDesk's mobile session page for [request] through
+/// upstream's connect() (common.dart), the function its own ID field and
+/// peer list call. On Android connect() pushes `RemotePage(id:, password:,
+/// isSharedPassword: true, forceRelay: false)` (mobile/pages/remote_page.dart)
+/// on [context]'s navigator; its initState calls `gFFI.start(id, password:,
+/// isSharedPassword:)` (models/model.dart), which hands both to the Rust core
+/// through `sessionAddSync`, the same path as desktop's session windows: a
+/// shared password is used for this login only and never stored for the
+/// peer (see [openRemoteSession]). The ID is digits only for MacPool's
+/// machines, so connect()'s `/r` (forced relay) handling does not apply.
+Future<void> openMobileRemoteSession(
+        BuildContext context, MacPoolConnectRequest request) =>
+    connect(
+      context,
+      request.peerId,
+      password: request.password,
+      isSharedPassword: true,
+    );
+
 /// "Connect with a device code": opens RustDesk's session window for [id]
 /// through upstream's connect() (common.dart), the entry point of its own
 /// ID field, without a password, so upstream's password box asks for it.
 /// [id] has been checked to be digits only (checkDeviceCode), so connect()'s
 /// handling of `id@server` and the `/r` suffix never applies; spaces are
-/// removed there. [context] is not used on desktop.
+/// removed there. [context] is not used on desktop; on Android the session
+/// page is pushed on its navigator.
 Future<void> openDeviceCodeSession(BuildContext context, String id) =>
     connect(context, id);
 
@@ -75,6 +97,18 @@ void mainWindowToFrontForSession() {
 /// keyboard and the other general settings of the remote window stay.
 void openRustDeskNetworkSettings() =>
     DesktopSettingPage.switch2page(SettingsTabKey.network);
+
+/// Android: RustDesk's proxy dialog, the one entry of upstream's mobile
+/// settings that a controller on MacPool's servers needs (Settings >
+/// "Socks5/Http(s) Proxy" calls the same function). The ID/relay server
+/// entry is hidden there by `hide-server-settings` and not offered here.
+void openRustDeskProxySettings() => changeSocks5Proxy();
+
+/// Android: the uni-links stream for links that arrive while the app runs
+/// (upstream's mobile ConnectionPage starts it, which the MacPool home
+/// replaces). Every link goes to handleUriLink(), where the rebrand hands
+/// this app's links to MacPoolLinks first.
+StreamSubscription? listenAppLinks() => listenUniLinks();
 
 /// Upstream's DesktopHomePage registers this flag (the "stop service"
 /// state) and the settings page's general tab looks it up with Get.find,

@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'android_channel.dart';
 import 'app_info.dart';
 import 'connect_request.dart';
 import 'file_stores.dart';
@@ -34,14 +35,17 @@ const kMacPoolRequestTimeout = Duration(seconds: 15);
 /// The directory for MacPool's own files: `<app support>/macpool`
 /// (macOS: ~/Library/Application Support/io.macpool.remote/macpool;
 /// Windows: %APPDATA%\MacPool\MacPool Remote\macpool, from the exe's
-/// company and product names).
+/// company and product names; Android: the app's private files/macpool,
+/// left out of backups and device transfers by the manifest).
 Future<Directory> _macPoolDirectory() async =>
     Directory(p.join((await getApplicationSupportDirectory()).path, 'macpool'));
 
 /// The secret store of this platform: the login keychain on macOS, DPAPI
-/// files on Windows. Elsewhere (not a target of MacPool Remote) memory only.
+/// files on Windows, Android Keystore-encrypted files on Android. Elsewhere
+/// (not a target of MacPool Remote) memory only.
 SecretStore platformSecretStore() {
   if (Platform.isMacOS) return KeychainSecretStore();
+  if (Platform.isAndroid) return AndroidKeystoreSecretStore();
   if (Platform.isWindows) {
     return EncryptedFileSecretStore(
       () async => Directory(p.join((await _macPoolDirectory()).path, 'secrets')),
@@ -79,7 +83,7 @@ class MacPoolHost {
     required this.outcomes,
   });
 
-  factory MacPoolHost._create() {
+  factory MacPoolHost._create({String? deviceName}) {
     final os = Platform.operatingSystem;
     final api = MacPoolApi(
       userAgent: buildUserAgent(
@@ -96,7 +100,7 @@ class MacPoolHost {
       api: api,
       storage: storage,
       appVersion: kMacPoolAppVersion,
-      deviceName: deviceNameFromHostname(Platform.localHostname),
+      deviceName: deviceName ?? deviceNameFromHostname(Platform.localHostname),
       platform: clientPlatformFor(os),
       openUrl: openInBrowser,
     );
@@ -123,6 +127,17 @@ class MacPoolHost {
   /// long as the process: the main window is hidden, never destroyed,
   /// while the app runs.
   static MacPoolHost get instance => _instance ??= MacPoolHost._create();
+
+  /// The instance, created with the device name [deviceName] gives (null:
+  /// the host name). For Android, whose host name says nothing ("localhost")
+  /// and whose device name can only be read asynchronously.
+  static Future<MacPoolHost> prepare(
+      {required Future<String?> Function() deviceName}) async {
+    final existing = _instance;
+    if (existing != null) return existing;
+    final name = await deviceName();
+    return _instance ??= MacPoolHost._create(deviceName: name);
+  }
 
   final MacPoolApi api;
   final MacPoolStorage storage;
@@ -160,12 +175,15 @@ class MacPoolHost {
 
   /// "Connect": opens RustDesk's session window for [order], if MacPool
   /// Remote may connect to it at all (connectRequestFor). The password is
-  /// not remembered by RustDesk (openRemoteSession).
-  Future<void> connect(Order order) async {
+  /// not remembered by RustDesk (openRemoteSession). [open] starts the
+  /// session instead of the desktop's openRemoteSession (Android:
+  /// openMobileRemoteSession, which needs the caller's BuildContext).
+  Future<void> connect(Order order,
+      {Future<void> Function(MacPoolConnectRequest request)? open}) async {
     final request = connectRequestFor(order);
     if (request == null) return;
     outcomes.sessionStarted(request.peerId, orderId: order.id);
-    await openRemoteSession(request);
+    await (open ?? openRemoteSession)(request);
   }
 
   /// "Connect with a device code": [code] as typed; only digits (and
@@ -187,7 +205,11 @@ class MacPoolHost {
       String method, dynamic arguments, int fromWindowId) async {
     final event = decodeSessionEvent(method, arguments);
     if (event == null) return null;
-    if (outcomes.handle(event)) mainWindowToFrontForSession();
+    // Android: the report comes from the session page in the same window,
+    // which is closing; the home is underneath, nothing to bring forward.
+    if (outcomes.handle(event) && !Platform.isAndroid) {
+      mainWindowToFrontForSession();
+    }
     return null;
   }
 
@@ -196,7 +218,9 @@ class MacPoolHost {
 
   /// A link of this app's scheme (from RustDesk's handleUriLink()).
   void handleLink(MacPoolLink link) {
-    unawaited(mainWindowToFront());
+    // Android: the system has already brought the app forward to deliver
+    // the link (MainActivity is singleTask).
+    if (!Platform.isAndroid) unawaited(mainWindowToFront());
     switch (link) {
       case MacPoolLink.signedIn:
         unawaited(session.checkNow());
@@ -220,6 +244,7 @@ class MacPoolHost {
     unawaited(machines.refresh());
   }
 
-  /// The main window's foreground state (ForegroundTracker).
+  /// The home's foreground state (ForegroundTracker on desktop,
+  /// MobileForegroundTracker on Android).
   void setForeground(bool active) => machines.setActive(active);
 }

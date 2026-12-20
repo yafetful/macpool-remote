@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MacPool Remote (Android 12 and later): MacPool's files never leave the phone. The manifest
+     also sets android:allowBackup="false", which turns off cloud and adb backups altogether but
+     not the device-to-device transfer; these rules keep the secret files (no_backup/, never
+     backed up anyway, and unreadable elsewhere because their key stays in this phone's Keystore)
+     and the non-secret cache (files/macpool/) out of both. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="no_backup/" />
+        <exclude domain="file" path="macpool/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="no_backup/" />
+        <exclude domain="file" path="macpool/" />
+    </device-transfer>
+</data-extraction-rules>

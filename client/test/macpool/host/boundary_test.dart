@@ -12,8 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 const _hostFilesWithAppImports = {
   'host_app.dart', // through rustdesk_bridge.dart only
   'host_home.dart',
+  'mobile_host_home.dart', // the Android app's home
   'rustdesk_bridge.dart',
-  'session_report.dart', // runs in the session windows
+  'session_report.dart', // runs in the session windows (desktop) or pages
   'title_bar.dart',
 };
 

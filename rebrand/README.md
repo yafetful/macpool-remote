@@ -17,9 +17,9 @@ error. `src/flutter_ffi.rs` is not touched, so the generated bridge is the same 
 - `rebrand.py`: entry point and the changes common to all platforms.
 - `rebrand_macos.py`, `rebrand_windows.py`, `rebrand_android.py`: the per-platform parts. Their
   header comments list the decisions, what was left as upstream on purpose, and what is still open.
-- `rebrand_client.py`: MacPool Remote 2.0, applied after the platform part for `macos` and
-  `windows` only. It copies the Dart overlay (`client/lib/macpool`) into the tree and mounts it in
-  the desktop app; see "2.0 client" below.
+- `rebrand_client.py`: MacPool Remote 2.0, applied after the platform part for every platform.
+  It copies the Dart overlay (`client/lib/macpool`, and for Android `client/android`) into the
+  tree and mounts it in the desktop app or the Android app; see "2.0 client" below.
 - `assets/`: the icons and logos that replace upstream's, and `assets/gen_assets.py`, which
   generates them from the MacPool mark (needs `rsvg-convert` and Pillow; the outputs are
   committed, so the rebrand itself needs neither).
@@ -58,7 +58,7 @@ error. `src/flutter_ffi.rs` is not touched, so the generated bridge is the same 
    privacy links, and the "Powered by RustDesk" note on the home page stay.
 4. The TOTP issuer name for two-factor authentication becomes "MacPool Remote".
 
-### 2.0 client (macOS and Windows)
+### 2.0 client (macOS, Windows and Android)
 
 Details, the reasons and what is verified: [client/INTEGRATION.md](../client/INTEGRATION.md).
 
@@ -79,6 +79,12 @@ Details, the reasons and what is verified: [client/INTEGRATION.md](../client/INT
    controller-only install sets no machine-wide Ctrl+Alt+Del policy and shows no tray icon.
    Not compiled or run yet (the Rust edits are in `src/platform/windows.rs`, `src/lang/cn.rs`
    and the packer `libs/portable`).
+7. Android: the MacPool home is the app's home (RustDesk's mobile session page stays); the
+   manifest declares no screen-sharing service, overlay window, accessibility service or boot
+   receiver, none of their permissions and no camera; MacPool's files are kept out of backups and
+   device transfers and its secrets are encrypted with an Android Keystore key; one activity
+   instance receives the links; `versionName` 2.0.0, `versionCode` 2074 (arm64-v8a) / 4074
+   (x86_64), above the 1.5.5 APKs. Built into release APKs, not run on a device yet.
 
 ## Upstream addresses still in the program
 

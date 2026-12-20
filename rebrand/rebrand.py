@@ -6,9 +6,9 @@ Usage:  python3 rebrand.py TREE PLATFORM        PLATFORM = macos | windows | and
 
 Python 3 standard library only; runs on macOS, Windows and Linux.
 
-What it does: the common changes below plus the platform module rebrand_<PLATFORM>.py, and for
-macos and windows the 2.0 client module rebrand_client.py (copies the Dart overlay client/lib/macpool
-into the tree and mounts it; see client/INTEGRATION.md). Every edit
+What it does: the common changes below plus the platform module rebrand_<PLATFORM>.py, then the
+2.0 client module rebrand_client.py (copies the Dart overlay client/lib/macpool into the tree and
+mounts it in the desktop app or the Android app; see client/INTEGRATION.md). Every edit
 is an exact-text replacement or insertion against the upstream 1.5.5 sources; an edit that is
 already in place is skipped, and an anchor that is neither in its original nor in its patched form
 stops the run with an error (nothing is ever skipped silently). Asset files are copied over the
@@ -50,8 +50,8 @@ UPSTREAM_NOTE = f"{DISPLAY_NAME} is based on RustDesk (AGPL-3.0), https://github
 UPSTREAM_TAG = "1.5.5"
 
 # Platforms that get the MacPool Remote 2.0 client (rebrand_client.py: the MacPool home in the main
-# window, outgoing only). Android keeps the 1.5.5 rebrand only.
-CLIENT_PLATFORMS = ("macos", "windows")
+# window or as the Android app's home, outgoing only).
+CLIENT_PLATFORMS = ("macos", "windows", "android")
 
 
 class RebrandError(Exception):
@@ -330,7 +330,7 @@ def main(argv):
         return 2
     tree, platform = args
     if platform == "client":
-        print("error: 'client' is not a platform (it is applied with macos and windows)", file=sys.stderr)
+        print("error: 'client' is not a platform (it is applied with every platform)", file=sys.stderr)
         return 2
     ctx = Context(tree, check_only, platform)
     if not (ctx.tree / "libs/hbb_common/src/config.rs").is_file():

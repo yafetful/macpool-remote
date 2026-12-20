@@ -1,7 +1,8 @@
-# Mounting the MacPool home in the RustDesk desktop app
+# Mounting the MacPool home in the RustDesk app
 
 How the MacPool overlay (`lib/macpool/api`, `state`, `ui`) is put into RustDesk 1.5.5's desktop
-app on macOS and Windows, requirement by requirement. Android is not covered.
+app on macOS and Windows (part 1, items 1 to 12), and into its Android app (part 2, items A1 to
+A10), requirement by requirement.
 
 Paths of RustDesk files are relative to the root of a RustDesk 1.5.5 checkout. Line numbers are
 approximate (1.5.5 before the rebrand); search for the function names.
@@ -52,6 +53,11 @@ Its edits, all exact-text against 1.5.5 [analysed for the Dart ones]:
    privacy links, no printer option), `src/lang/cn.rs` (Chinese for the new agreement line),
    `src/platform/windows.rs` (no printer in a silent install, the uninstall entry's version,
    no `SoftwareSASGeneration` policy). Rust in the main crate: **not compiled here**.
+
+`rebrand.py <tree> android` applies the same module: edits 3 and 4, the `main.dart` half of 5,
+6, and the `model.dart` half of 7 there too (they are not desktop-specific); 1, 2, the
+`remote_tab_page.dart` half of 5, the `remote_page.dart` half of 7 and 8 only for macOS and
+Windows. The Android-only edits are listed in part 2.
 
 The host directory is the only part of `lib/macpool` that imports RustDesk code, and only in
 `host_app.dart` (through `rustdesk_bridge.dart`), `host_home.dart`, `rustdesk_bridge.dart`,
@@ -988,3 +994,364 @@ second computer with RustDesk on our servers for the device code:
     screen after closing upstream's dialog; Retry tries the same code.
 11. Note for each failure the text upstream showed and the reason our screen gave; report texts
     that ended as "other".
+
+---
+
+# Part 2: Android
+
+How the overlay is mounted in RustDesk 1.5.5's Android app (Flutter, `flutter/android`), on top of
+the 1.5.5 Android rebrand (`rebrand_android.py`: applicationId `io.macpool.remote`, label, icons,
+link scheme `macpoolremote`). The phone screens are `MacPoolRemoteAdaptiveHome` (phone layout, or
+the desktop screens with touch-sized controls on a tablet; see `README.md`, "Phone layout").
+
+Marks as in part 1, plus:
+
+- **[built]**: compiled into the signed release APKs (arm64-v8a, x86_64) on the Linux build
+  machine with the Android toolchain of the 1.5.5 APKs (Flutter 3.24.5, NDK r28c, Rust 1.75), and
+  checked in the APK without running it (merged manifest, version, signature, strings). Nothing
+  in part 2 has been run on a phone or an emulator.
+
+## How the changes are carried (Android)
+
+| What | Where | How it gets into a build |
+|---|---|---|
+| Dart host glue | `client/lib/macpool/host/`: `mobile_host_home.dart` (the app's home, imports RustDesk), `android_channel.dart` (native calls, no RustDesk imports), and the shared files (`host_app.dart`, `rustdesk_bridge.dart`, `session_report.dart`, `foreground.dart`, `links.dart`, ...) | Copied with the overlay into `flutter/lib/macpool/` |
+| Kotlin | `client/android/kotlin/MacPoolChannel.kt` | Copied by `rebrand_client.py` next to upstream's `MainActivity.kt` (`flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/`) |
+| Resource | `client/android/res/xml/macpool_data_extraction_rules.xml` | Copied into `flutter/android/app/src/main/res/xml/` |
+| Edits to RustDesk's files | `_apply_android()` in `rebrand/rebrand_client.py` | `rebrand.py <tree> android` (exact text, idempotent, `--check`) |
+
+The Android edits (10a to 10d in `rebrand_client.py`), all exact-text against 1.5.5 after
+`rebrand_android.py`:
+
+1. `flutter/lib/main.dart` (`_AppState.build`): `home:` of the app's `GetMaterialApp` is
+   `MacPoolMobileHostHome()` instead of `HomePage()` on Android (desktop and web unchanged), and
+   the import.
+2. `flutter/lib/mobile/pages/remote_page.dart` (`_RemotePageState.dispose`): one call at the start,
+   `MacPoolSessionReport.closed(widget.id, connected: gFFI.ffiModel.pi.isSet.isTrue)`, and one
+   after upstream gives the system bars back, `MacPoolSessionReport.sessionPageGone()`; and the
+   import.
+3. `flutter/android/app/src/main/kotlin/.../MainActivity.kt` (`initFlutterChannel`): right after
+   upstream's own `documentPicker.handle(call, result)`, `MacPoolChannel.handle(this, call,
+   result)` takes the calls whose names start with `macpool_`; every other call goes on to
+   upstream's `when`.
+4. `flutter/android/app/src/main/AndroidManifest.xml`: permissions, components, backup and
+   `launchMode` (items A3, A5, A7).
+
+Plus the shared edits of part 1 (links, built-in settings, the version, the `handleMsgBox` hook,
+the launch-args print). Nothing in Gradle, `src/flutter_ffi.rs` or Rust beyond part 1's
+`config.rs` edit changes; no package is added.
+
+## A1. The MacPool home is the app's home
+
+**Upstream** [read]: `main()` → `runMobileApp()` (`flutter/lib/main.dart`): `initEnv` (FFI, global
+models), `checkUpdate()`, `androidChannelInit()` (the handler for calls from Kotlin: permission
+results, `on_state_changed`, `msgbox`), the Android config path, the address-book and group caches,
+`refreshCurrentUser()`, `runApp(App())`, `initUniLinks()`. `App` builds a `GetMaterialApp` (the
+navigator key `globalKey`, upstream's themes, Material/Widgets/Cupertino localization delegates,
+`supportedLocales`, a builder that pins the text scale to 1.0 on Android) whose `home` is
+`HomePage` on Android: tabs for `ConnectionPage` (ID field, peer and address-book tabs, the
+update banner), `ChatPage` and `ServerPage` ("Share screen", only when not outgoing-only) and
+`SettingsPage` (account, ID/relay server, proxy, about with rustdesk.com links, ...).
+`ConnectionPage` also starts the uni-links stream (`listenUniLinks()`).
+
+**Change** [built]: edit 1 replaces only the `home` widget. Everything else in `runMobileApp` and
+`App` stays, because the session page needs it: the FFI and global models (`gFFI`), the Kotlin
+channel handler, the navigator key (`closeConnection()` pops to the route named `/`, which is the
+`home` route), the dialog manager's overlay, the theme. Checked for what the session page uses
+[read]: `WakelockManager` (enabled by `RemotePage` itself), the clipboard (`RdClipboardManager`,
+set up in `MainActivity.onCreate`; `try_sync_clipboard` from `RemotePage` on resume), the soft
+keyboard (`enable_soft_keyboard` from `RemotePage`, `flutter_keyboard_visibility`), the microphone
+permission for a voice call (requested from the session's toolbar), none of which depends on
+`HomePage`. `HomePage.homeKey` is only read with `?.` (`chat_model.dart`, `settings_page.dart`).
+
+`MacPoolMobileHostHome` (`host/mobile_host_home.dart`) [built]:
+
+- Builds `MacPoolRemoteAdaptiveHome` from `MacPoolHost` (same controllers as desktop), created by
+  `MacPoolHost.prepare()` once the device name has been read (A9); until then (milliseconds) it
+  shows the page colour.
+- Back: `onBackAtRoot` → `MacPoolAndroidApp.moveTaskToBack()` → Kotlin `moveTaskToBack(true)`:
+  the app goes to the background and comes back as it was. On the tablet layout (desktop
+  screens, which leave back to the route) a `PopScope(canPop: false)` does the same at the root.
+  Inside the app, back closes a sheet, the outcome, a page, as the phone layout defines.
+- Edge to edge: `SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)` when mounted and
+  again after every session page (`sessionPageGone`, edit 2), because `RemotePage` hides the bars
+  while it runs and restores them with `SystemUiMode.manual` on its way out. No `SafeArea` or
+  `Scaffold` around the client: the phone screens read `MediaQuery` padding and insets. Android 9
+  and older ignore `edgeToEdge` (the bars stay outside the app; the padding is then 0); Android
+  15 and later draw edge to edge anyway (target SDK 36).
+- Status bar icons: the phone layout's own `AnnotatedRegion` (light or dark icons per appearance);
+  for the tablet layout the host adds one.
+- Text size: upstream's builder pins the text scale to 1.0 for its own pages; the MacPool screens
+  get the system's text scale back (`MediaQueryData.fromView(View.of(context)).textScaler`).
+  The session page keeps upstream's 1.0.
+- Material localizations: the app's delegates already include `GlobalMaterialLocalizations` and
+  `zh`/`en` in `supportedLocales`; the host wraps the screens in `Localizations.override` with
+  `zh_CN` or `en` from the customer's language choice, so Material's own texts (text selection
+  menu, pull to refresh) follow the app's language, not only the system's.
+- Starts the uni-links stream (`listenAppLinks()` = upstream's `listenUniLinks()`) and sets
+  `MacPoolLinks.handler`, `MacPoolSessionReport.localSink` and `afterSessionPage`; clears them on
+  dispose.
+- `onNetworkSettings` → `openRustDeskProxySettings()` = upstream's `changeSocks5Proxy()`, the
+  dialog upstream's mobile settings open for "Socks5/Http(s) Proxy". No other RustDesk settings
+  are reachable.
+
+**Risks**: a later upstream change that moves something `RemotePage` needs into `HomePage` or
+`ConnectionPage` would show up as a broken session page [not verified: nothing has run]. On a
+tablet that switches between layouts the phone layout's stacks restart (documented in
+`adaptive.dart`).
+
+## A2. Connect without a prompt, and without RustDesk remembering the password
+
+[read in source, built] `MacPoolHost.connect(order, open:)` → `connectRequestFor(order)` (as on
+desktop) → `openMobileRemoteSession(context, request)` (`rustdesk_bridge.dart`) → upstream's
+`connect(context, id, password: <account password>, isSharedPassword: true)`
+(`flutter/lib/common.dart`). On Android `connect()` strips spaces, runs `mainHandleRelayId` (only
+`…/r` changes an ID; MacPool's IDs are digits) and pushes
+`RemotePage(id:, password:, isSharedPassword: true, forceRelay: false)`
+(`flutter/lib/mobile/pages/remote_page.dart`) on the home's navigator. `RemotePage.initState` →
+`gFFI.start(id, password:, isSharedPassword:)` (`FFI.start`, `flutter/lib/models/model.dart`) →
+`bind.sessionAddSync(…, password: password, isSharedPassword: true, forceRelay: false)`: the same
+Rust entry point (`session_add`) as desktop's session windows, so part 1 item 2 applies unchanged:
+the shared password is tried first, used for this login and never written to the peer's config
+(`LoginConfigHandler::handle_peer_info`). No forced relay.
+
+Risks as on desktop: a wrong password opens upstream's password dialog with its "Remember password"
+box; the peer gets a "recent sessions" entry. Android has one session at a time (`gFFI`); a second
+connect while a session page is open is not possible from the home (it is covered).
+
+## A3. Controller only
+
+[read, built] The built-in `HARD_SETTINGS`/`BUILTIN_SETTINGS` of part 1 item 3 (`conn-type =
+outgoing`, `disable-account`, `disable-ab`, `hide-server-settings`, `hide-toolbar-switch-sides`,
+`register-device = N`) are compiled into `librustdesk.so` the same way. On Android the screen
+sharing side starts only from `ServerModel.startService()` (`init_service` on the channel →
+`MainService` + media projection) or from `BootReceiver` when "start on boot" was switched on in
+upstream's settings; both entry points (`ServerPage`, `SettingsPage`) are in `HomePage`, which is
+not shown. `MainActivity.onStop` starts `FloatingWindowService` only when `MainService.isReady`.
+
+Manifest (edit 4) [built; checked in the merged manifest, see "Build results"]:
+
+| Upstream (1.5.5 rebrand) | 2.0 | Why |
+|---|---|---|
+| `MainService` (foreground service: media projection, microphone, special use) | removed (`tools:node="remove"`) | screen capture and incoming connections |
+| `FloatingWindowService` | removed | the overlay button while the screen is shared |
+| `InputService` (accessibility service "MacPool Remote Input") | removed | lets a remote controller drive this phone; also no entry in Settings > Accessibility |
+| `BootReceiver` (BOOT_COMPLETED, QUICKBOOT_POWERON, the debug action) | removed | started the screen-sharing service on boot |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `SYSTEM_ALERT_WINDOW`, `RECEIVE_BOOT_COMPLETED` | removed (`tools:node="remove"`, so no library can add them back) | used only by the components above or by upstream's settings toggles for them |
+| `CAMERA` (merged in by the QR scanner library) | removed | upstream's server-config QR scan (settings, connection page), not shown |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | kept | |
+| `WAKE_LOCK` | kept | the session keeps the screen on (upstream's wake lock) |
+| `RECORD_AUDIO` | kept | a voice call from the session's toolbar uses this phone's microphone (`MainActivity.onVoiceCallStarted`); asked only then |
+| `PermissionRequestTransparentActivity` | kept | not exported, no permission; only started by the media-projection request, which is unreachable. Left as upstream to keep the edit small |
+
+The Kotlin classes stay (unused); the CI check that JNI natives live only in `ffi.FFI` still
+passes. No permission prompt at start [read]: nothing on the start path requests one (the
+requests are in `ServerModel` and the settings page); whether a library prompts on its own was
+not seen [not verified].
+
+## A4. Nothing points to RustDesk's services
+
+[read] Reachable surfaces: the MacPool screens; RustDesk's mobile session page with its toolbar
+(keyboard, mouse modes, display and quality settings, chat, voice call, "Transfer file",
+privacy mode etc. as upstream; "Switch sides" hidden by `hide-toolbar-switch-sides`), its dialogs
+(password, 2FA, errors), and upstream's proxy dialog. Not reachable: upstream's account login,
+address book, peer tabs, ID/relay server settings, the update banner, the About dialog with its
+rustdesk.com links, `ServerPage`, the deploy dialog (`android_needs_deploy` comes only from ID
+registration, which outgoing-only never does). The update check is disabled (common rebrand) and
+`checkUpdate()` does nothing for a custom client; `refreshCurrentUser()` returns at once with
+`disable-account`.
+
+What remains in reachable places: error dialogs whose message box carries a link to RustDesk's
+documentation (X11 and login-screen help for Linux peers, `src/client.rs`), and the Wayland
+keyboard notice's link to a GitHub issue (Linux Wayland peers, `common/widgets/toolbar.dart`).
+Neither appears for a Mac. "Transfer file" from the session toolbar opens upstream's file manager
+as a new session (it asks for the password with upstream's dialog) [read]; not changed.
+
+## A5. Links
+
+[read, built] The intent filter (`VIEW`, `DEFAULT`, `BROWSABLE`, scheme `macpoolremote`) is the
+1.5.5 rebrand's. `uni_links` (rustdesk-org fork) reads the activity's VIEW intents: the starting
+intent becomes `getInitialLink()` (`runMobileApp` → `initUniLinks()` → `handleUriLink(uriString:)`),
+later ones arrive through `onNewIntent` on `uriLinkStream` (`listenAppLinks()` →
+`handleUriLink(uri:)`). Both reach `MacPoolLinks.intercept()` first (part 1 edit 3): `signed-in` →
+`SessionController.checkNow()`, `paid` → `recheckPayments()`, any other `macpoolremote://` link is
+claimed and does nothing. On Android `handleLink` does not call `windowOnTop` (the system already
+brought the activity forward). Tests: `test/macpool/host/android_test.dart` ("links as Android
+delivers them") and `host_pure_test.dart`.
+
+`launchMode` [built]: upstream's `singleTop` reuses the activity only when it is on top of the task
+the intent starts in. A browser that starts the link without `FLAG_ACTIVITY_NEW_TASK` would get a
+second `MainActivity` in its own task, with a second Flutter engine; closing that one runs
+`MainActivity.onDestroy` → `FFI.closeAllSessions()`, which would end a session open in the
+first. Edit 4 makes it `singleTask`: one instance, a link always arrives by `onNewIntent` in the
+running app. The open session page is a route of that same activity and stays as it is; the
+link only re-checks the sign-in or payments in the home underneath [read; not verified on a
+device]. Nothing else in the app starts `MainActivity` for a result.
+
+Cold start with a link: `MacPoolLinks.handler` is set once the host is prepared; a link that
+arrives before is dropped, as on desktop (a fresh process has no sign-in or payment waiting).
+
+## A6. Foreground state
+
+[built; tested] `MobileForegroundTracker` (`host/foreground.dart`): active while the app's lifecycle
+is `resumed` and no session page covers the home; `inactive` (notification shade, app switcher,
+a system dialog), `hidden`, `paused`, `detached` count as not active, like a window without focus
+on desktop. The home marks a session page open right before it pushes one (`connect`, device
+code) and closed when the page's dispose reports the end (edit 2), or when opening failed. It
+calls `MachinesController.setActive`, so the list is not read every minute while the customer
+works on a Mac or the app is in the background, and is read at once when the list is seen again.
+Tests: `android_test.dart` ("foreground on Android").
+
+## A7. Secure storage
+
+[built; Dart side tested with a fake channel] `AndroidKeystoreSecretStore` (`host/android_channel.dart`)
+→ `macpool_secret_available` / `_read` / `_write` / `_delete` on the app's channel →
+`MacPoolChannel.kt`:
+
+- Key: AES-256, `AndroidKeyStore`, alias `io.macpool.remote.secrets.v1`, purpose encrypt/decrypt,
+  GCM, no padding, randomized encryption required, no user authentication (the app must read its
+  sign-in at start without a prompt). Created on the first write. The key material never leaves
+  the Keystore; on phones with a TEE or a secure element the Keystore keeps it in hardware (no
+  StrongBox request: it is slow and not on every phone).
+- One file per key (the state layer's fixed names; both sides refuse anything with path
+  characters) under the app's `no_backup/macpool-secrets/`: 1 byte format version, 12-byte random
+  IV, ciphertext and 16-byte tag; the key name is the associated data. Written through a
+  temporary file and a rename. Plaintext byte arrays are zeroed after use (the Dart and Java
+  strings cannot be).
+- Calls run on one background thread in order; errors reach Dart as `PlatformException` with a
+  short code only (no messages, nothing logged). `MacPoolStorage` treats a failed read as
+  "nothing stored" (the sign-in screen), as on desktop.
+- Android 5.1 (API 22, still upstream's `minSdkVersion`) has no Keystore AES: `available` is false
+  and secrets stay in memory only (signed in until the app is closed). Nothing is written in plain
+  text.
+- Non-secret cache: `FileCacheStore` in `files/macpool/cache.json` (path_provider's application
+  support directory is `Context.getFilesDir()` on Android), app-private like every file there.
+- Backups: `android:allowBackup="false"` (no cloud backup, no `adb backup`) and
+  `android:dataExtractionRules` (`macpool_data_extraction_rules.xml`) that exclude `no_backup/` and
+  `files/macpool/` from cloud backup and from the device-to-device transfer of Android 12 and
+  later, which `allowBackup="false"` does not stop. `no_backup/` is never backed up anyway.
+
+Threat model, honestly:
+
+- Other apps cannot read the files (app sandbox) [read].
+- A backup or a moved phone does not carry them; if the files ever left the phone (a rooted
+  copy), they are useless without the Keystore key, which cannot be exported.
+- A rooted phone, or malware running as this app, can ask the Keystore to decrypt (the key needs
+  no authentication) and read the token and the machine passwords; hardware backing stops only
+  the extraction of the key, not its use on the phone. The same holds for any app that must sign
+  in silently at start.
+- RustDesk's own config (`peers/`, its ID) is not excluded from device transfer by these rules
+  (upstream behaviour, unchanged); with `allowBackup="false"` it is not in cloud backups any more.
+- Not verified: the Keystore calls on real phones (vendor Keystore quirks, the first-write latency),
+  and that `allowBackup="false"` plus the rules behave as documented on Android 12+ transfers.
+
+## A8. Session outcome and connect with a device code
+
+[built] Android has one window and one engine, so no inter-window channel:
+`MacPoolSessionReport` (`host/session_report.dart`) sends to `localSink` on Android (set by the
+mobile home) instead of `rustDeskWinManager.call`. Hooks: the shared `FfiModel.handleMsgBox` hook
+(errors, logins) and edit 2 in the mobile `RemotePage.dispose` (end of the page, with
+`connected` from `gFFI.ffiModel.pi.isSet` before `gFFI.close()` resets it). The home passes each
+report to `MacPoolHost.handleSessionCall` → `decodeSessionEvent` (accepts the map) →
+`SessionOutcomeController`, the same rules as desktop: our screen appears only after an error was
+reported and the page closed without a successful login since. On a phone that is: upstream's
+error dialog in the session page → its OK (`closeConnection()` pops to the home) → the page's
+dispose → the outcome sheet over the machine's detail page (`mobile_outcome.dart`). Nothing is
+brought to the front on Android (`mainWindowToFrontForSession` is desktop only).
+
+Device code: the phone layout's "Connect with a device code" page → `MacPoolHost.connectByCode` →
+`openDeviceCodeSession(context, id)` = upstream's `connect(context, id)` without a password: the
+same `RemotePage` with upstream's password dialog. Retry from the outcome connects the same code.
+
+Risks [not verified]: the order of upstream's dialog, the pop and the dispose on a real phone;
+what a session that ends while the app is in the background shows when the customer comes back.
+
+## A9. Version
+
+[built] The shared edit sets `version: 2.0.0+74` in `flutter/pubspec.yaml`; Flutter writes
+`versionName 2.0.0` and, with `--split-per-abi`, `versionCode` = ABI code × 1000 + 74: arm64-v8a
+2074, x86_64 4074 (armeabi-v7a 1074, x86 3074). The 1.5.5 APKs have 2073 / 4073 (read from them
+with `aapt2`), so 2.0 installs over them (same applicationId, same signing key). The portal sees
+`kMacPoolAppVersion` 2.0.0, platform `android` (`clientPlatformFor('android')`), User-Agent system
+`Android` and architecture `arm64` / `x86_64` (`archFor(Abi.androidArm64 / androidX64)`), and the
+device name from `macpool_device_name` (the name set in the phone's settings,
+`Settings.Global.DEVICE_NAME`, Android 7.1+, else maker and model; `Platform.localHostname` is
+"localhost" on Android). Peers still see RustDesk 1.5.5 (`Cargo.toml` unchanged).
+
+## A10. Opening URLs
+
+[read] `openInBrowser` uses `url_launcher`'s `launchUrl(mode: LaunchMode.externalApplication)`.
+`url_launcher_android` 6.3.14 starts an `ACTION_VIEW` intent directly and returns false on
+`ActivityNotFoundException`; it does not query packages first, so no `<queries>` entry is needed
+for it on Android 11+. Upstream's `<queries>` for `CustomTabsService` stays. The sign-in, payment
+and portal pages therefore open in the default browser, outside the app; the links back
+(`macpoolremote://…`) come in as A5 describes.
+
+## Flutter versions (Android)
+
+Upstream's Android job builds with `ANDROID_FLUTTER_VERSION` = 3.24.5 (`flutter-build.yml` at
+1.5.5); 3.22.3 is only the Flutter of the bridge generator (`bridge.yml`, default row), which
+compiles none of `lib/macpool`. `lib/macpool` (with the phone layout and the Android host) analyses
+without issues with 3.24.5 and has been compiled into the APKs with it. Analysed with 3.22.3 as
+well (in a copy with that SDK's packages): two errors, both `PopScope.onPopInvokedWithResult`
+(added in 3.24; `mobile_home.dart` and `mobile_host_home.dart`). Not changed: its 3.22 predecessor
+`onPopInvoked` is deprecated from 3.24 on, and no Android build of this project uses 3.22.3. The
+desktop builds (3.24.5 Windows, 3.44.9 macOS) are unaffected by part 2: no shared UI code changed.
+
+## Build results (Android)
+
+BUILD_RESULTS_PLACEHOLDER
+
+## First-run checklist (Android)
+
+Nothing of part 2 has run yet. On an emulator (x86_64 APK, Android 12 or later with Google Play
+services is closest to a phone; the production portal must be reachable from it) and on a real
+phone (arm64-v8a APK; ideally one with the 1.5.5 APK installed, and one without):
+
+1. Install over the 1.5.5 APK (`adb install -r`): accepted (same key, versionCode 2074 / 4074 above
+   2073 / 4073). Fresh install too. The launcher shows "MacPool Remote" with the MacPool icon.
+2. First start: the MacPool splash, then sign-in in the phone layout; **no** permission prompt
+   (notifications, overlay, battery, accessibility, screen capture, camera), no notification, no
+   "Share screen" anywhere. Settings > Apps > MacPool Remote > Permissions lists only the
+   microphone (not granted); Settings > Accessibility has no "MacPool Remote Input".
+3. Status bar and navigation bar: content not under the status bar, the camera cut-out or the
+   gesture bar; status bar icons readable in light and dark appearance; with the system font size
+   at its largest the screens still fit (text scales).
+4. Sign in through the browser: the browser opens outside the app; after "Allow" the page's
+   `macpoolremote://signed-in` brings the app back and the list appears (also when the app was in
+   the background for minutes, and after the system killed it: then the sign-in screen, polling
+   continues only in a living app). Note the browser (Chrome, Samsung Internet, Firefox) and
+   whether it asked before opening the app.
+5. Back button: from a detail page back to the list, from "Me" back to the machines tab, at the
+   list's root the app goes to the background (not closed: reopening shows the same screen,
+   without the splash).
+6. Connect to an accelerated machine: RustDesk's session page opens, no password prompt, the
+   session works (touch, keyboard, toolbar). Leave with back > confirm: the list again, no outcome
+   sheet. On an emulator image that allows `adb root`: the peer's file under the app's data
+   (RustDesk's config directory, `peers/<id>.toml`) has an empty `password`. On a phone: a second
+   connect still needs no prompt.
+7. Session outcome: make a connection fail (machine offline, traffic used up on the test portal,
+   wrong RustDesk password on the Mac): upstream's error dialog in the session page; after its OK
+   the detail page with the outcome sheet and the right reason. With the right password typed
+   into upstream's box after a rejection: no sheet.
+8. A link while a session runs: open `macpoolremote://paid` from the browser (another app in
+   front): the app comes back to the **session page**, the session continues; back in the list
+   the payment is re-checked. A link with another path (`macpoolremote://123456789`) does
+   nothing. Only one MacPool Remote appears in the recent-apps list.
+9. Device code: "Connect with a device code", a valid code opens the session page with upstream's
+   password box; letters, `@`, `/r`, fewer than 6 digits are refused.
+10. Lifecycle: the list refreshes when coming back from another app, not every minute while a
+    session page is open or the app is in the background (watch the portal's request log or the
+    "updated" time).
+11. Restart (swipe the app away, open it again): still signed in, no keychain-like prompt; Android
+    5.1 only: signed out after a restart (memory only, expected).
+12. Secret files: on an emulator image that allows `adb root`, `no_backup/macpool-secrets/`
+    holds `macpool.token.secret` and `macpool.machine_access.secret`, not readable text;
+    `files/macpool/cache.json` holds no token and no passwords. `adb backup` gives nothing of the
+    app; a device-to-device transfer to a second phone (Android 12+) arrives signed out.
+13. About: version 2.0.0 and RustDesk 1.5.5; the portal's "signed-in devices" shows the phone's
+    name (Settings > About phone > Device name), not "localhost".
+14. Proxy: "Me" > network settings opens upstream's Socks5/Http(s) proxy dialog; nothing else of
+    RustDesk's settings is reachable.
+15. Tablet or a large emulator in landscape: the desktop screens with touch-sized controls; back at
+    the root goes to the background.

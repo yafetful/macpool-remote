@@ -8,7 +8,9 @@ next to official RustDesk (com.carriez.flutter_hbb), opens macpoolremote:// link
 Rust side reports through get_uri_prefix() = lowercase APP_NAME), and uses the MacPool icons.
 Version: upstream's, unchanged: versionName 1.5.5 and versionCode 73 from flutter/pubspec.yaml
 (1.5.5+73); `flutter build apk --split-per-abi` turns that into 2073 (arm64-v8a) and 4073
-(x86_64), as in upstream's own APKs.
+(x86_64), as in upstream's own APKs. The 2.0 client module (rebrand_client.py, applied after this
+one) changes the version to 2.0.0+74 (versionCode 2074 / 4074) and makes the manifest controller
+only; see client/INTEGRATION.md, part 2.
 
 Decisions:
   1. Only applicationId changes; the Gradle namespace, the manifest `package` attributes (main,

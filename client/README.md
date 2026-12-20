@@ -17,9 +17,10 @@ them in it:
    machine's detail page, the acceleration confirmation, buying traffic and waiting for the
    payment, notifications, settings and about, as plain widgets (see below).
 4. The host glue, `lib/macpool/host/`: builds the controllers and storage for the app and connects
-   `MacPoolRemoteHome` to RustDesk (session start, links, window, settings). The only part that
-   imports RustDesk code. How it is mounted, requirement by requirement, with what has and has not
-   been verified: [INTEGRATION.md](INTEGRATION.md).
+   `MacPoolRemoteHome` (desktop) and `MacPoolRemoteAdaptiveHome` (Android) to RustDesk (session
+   start, links, window, settings). The only part that imports RustDesk code; on Android it has
+   a Kotlin part, `android/kotlin/MacPoolChannel.kt`. How it is mounted, requirement by
+   requirement, with what has and has not been verified: [INTEGRATION.md](INTEGRATION.md).
 
 ## State layer
 
@@ -218,11 +219,13 @@ The same settings can be passed as `--dart-define`s instead of environment varia
 
 ## Host glue
 
-`MacPoolHostHome` (`host_home.dart`) is the home tab of RustDesk's main window; the rebrand tool
-(`rebrand/rebrand_client.py`, applied for macOS and Windows) puts it there and makes the other
-edits to RustDesk's files. Of the host files only `host_app.dart` (through `rustdesk_bridge.dart`),
-`host_home.dart`, `rustdesk_bridge.dart`, `session_report.dart` and `title_bar.dart` import the app;
-`test/macpool/host/boundary_test.dart` checks that nothing else does.
+`MacPoolHostHome` (`host_home.dart`) is the home tab of RustDesk's main window on desktop, and
+`MacPoolMobileHostHome` (`mobile_host_home.dart`) is the home of RustDesk's Android app; the
+rebrand tool (`rebrand/rebrand_client.py`, applied for macOS, Windows and Android) puts them there
+and makes the other edits to RustDesk's files. Of the host files only `host_app.dart` (through
+`rustdesk_bridge.dart`), `host_home.dart`, `mobile_host_home.dart`, `rustdesk_bridge.dart`,
+`session_report.dart` and `title_bar.dart` import the app; `test/macpool/host/boundary_test.dart`
+checks that nothing else does.
 
 1. `app_info.dart`: the app's own version (`2.0.0`, separate from RustDesk's), the URL scheme, the
    platform, system, architecture and device name for the portal.
@@ -244,7 +247,14 @@ edits to RustDesk's files. Of the host files only `host_app.dart` (through `rust
    into RustDesk's `FfiModel.handleMsgBox` and `_RemotePageState.dispose`, over RustDesk's own
    inter-window call channel; RustDesk's dialogs in the session window stay as they are.
    `connectByCode` opens a session for a device code through RustDesk's `connect()`.
-8. `host_app.dart`, `host_home.dart`: the process-wide state and the widget. The API client is
+8. Android: `mobile_host_home.dart` (the app's home: system back to the background, edge to edge,
+   the system's text size and the app's language for Material's texts, the app lifecycle as the
+   list's active flag, the session page's reports in the same engine), `android_channel.dart`
+   (the secret store encrypted with an Android Keystore key, the device name, "back to the
+   background", over the app's existing method channel; the native side is
+   `android/kotlin/MacPoolChannel.kt`), `android/res/xml/macpool_data_extraction_rules.xml`
+   (MacPool's files stay out of backups and device transfers).
+9. `host_app.dart`, `host_home.dart`: the process-wide state and the widget. The API client is
    built with a 15-second request timeout (`kMacPoolRequestTimeout`; the API layer's default
    stays 30), so that while the portal is unreachable a failed refresh is noticed sooner.
 
@@ -252,7 +262,9 @@ edits to RustDesk's files. Of the host files only `host_app.dart` (through `rust
 
 | Path | Copied to (in the RustDesk tree) |
 |---|---|
-| `lib/macpool/` | `flutter/lib/macpool/` (the rebrand tool copies it for macOS and Windows) |
+| `lib/macpool/` | `flutter/lib/macpool/` (the rebrand tool copies it for macOS, Windows and Android) |
+| `android/kotlin/` | `flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/` (Android only) |
+| `android/res/` | `flutter/android/app/src/main/res/` (Android only) |
 | `test/macpool/` | `flutter/test/macpool/` |
 | `tool/run_tests.sh` | not copied |
 
@@ -267,8 +279,8 @@ goes for `fake_async` in the tests, which comes with `flutter_test`.
 
 ## Applying the overlay
 
-For a build, `python3 rebrand/rebrand.py <rustdesk> macos` (or `windows`) copies `lib/macpool`
-and mounts it. To look at the code in a tree by hand, copy the two directories:
+For a build, `python3 rebrand/rebrand.py <rustdesk> macos` (or `windows`, `android`) copies
+`lib/macpool` and mounts it. To look at the code in a tree by hand, copy the two directories:
 
 ```bash
 cp -R client/lib/macpool  <rustdesk>/flutter/lib/macpool
