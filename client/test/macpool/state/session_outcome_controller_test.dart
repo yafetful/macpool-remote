@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../api/fixtures.dart';
 import 'harness.dart';
 
-const _id = 'MP-TEST-0001';
+const _id = 'efd93e24-3850-47be-aeb0-baf5ea68002c';
 const _peer = '862419305';
 const _orderRoute = 'GET /api/orders/$_id';
 

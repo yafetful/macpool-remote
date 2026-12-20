@@ -75,18 +75,40 @@ Order _order(Map<String, dynamic> json) => Order.fromJson(json);
 
 void main() {
   group('navigation', () {
+    testWidgets('the order number is the short one, and so is the copy',
+        (tester) async {
+      await useWindow(tester, const Size(1100, 2000));
+      final copied = _clipboard(tester);
+      const id = 'ddcf6533-89d9-4c1e-9f00-1234567890ab';
+      final h = await signedIn(tester, orders: [
+        uiOrder(id: id)..['plan'] = 'standard'..['plan_name'] = null,
+      ]);
+      // The card: the short number, and the fixed name of `standard`.
+      expect(find.text('DDCF6533'), findsOneWidget);
+      expect(find.text('标准版'), findsWidgets);
+      expect(find.text('standard'), findsNothing);
+      await _open(tester, id);
+      expect(find.text('DDCF6533'), findsOneWidget);
+      expect(find.textContaining(id), findsNothing);
+      await _tap(tester, find.bySemanticsLabel(_zh[S.copyOrderId]));
+      expect(copied, ['DDCF6533']);
+      await h.tearDown(tester);
+    });
+
     testWidgets('list to detail and back; the name opens it too',
         (tester) async {
       await useWindow(tester, const Size(1100, 4000));
       final h = await signedIn(tester);
-      await _open(tester, 'MP-261218-8K2F');
-      expect(find.text('MP-261218-8K2F'), findsOneWidget);
+      await _open(tester, '167532d5-5f78-41bb-a418-7a3a2223ec5a');
+      // The short order number (the first 8 characters, upper-cased).
+      expect(find.text('167532D5'), findsOneWidget);
+      expect(find.text('167532d5-5f78-41bb-a418-7a3a2223ec5a'), findsNothing);
       expect(find.text('大存储版'), findsWidgets);
       expect(_key('macpool-machine-list'), findsNothing);
       await _back(tester);
-      await _tap(tester, _key('macpool-name-MP-261208-3P7M'));
+      await _tap(tester, _key('macpool-name-c30c88b7-cf10-46ba-a438-01335e314ed9'));
       expect(_key('macpool-machine-detail'), findsOneWidget);
-      expect(find.text('MP-261208-3P7M'), findsOneWidget);
+      expect(find.text('C30C88B7'), findsOneWidget);
       await h.tearDown(tester);
     });
 
@@ -94,7 +116,7 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 4000));
       final h = await signedIn(tester);
-      await _tap(tester, _key('macpool-other-MP-261205-7514'));
+      await _tap(tester, _key('macpool-other-854d2655-4162-409e-a406-471884cb6ea4'));
       expect(_key('macpool-machine-detail'), findsOneWidget);
       expect(_key('macpool-other-tools'), findsOneWidget);
       await h.tearDown(tester);
@@ -102,7 +124,7 @@ void main() {
 
     testWidgets('the page follows list refreshes', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-261218-8K2F';
+      const id = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
       final h = await signedIn(tester,
           orders: [uiOrder(id: id, hub: rdHubJson(traffic: traffic(62.8, 100)))]);
       await _open(tester, id);
@@ -118,11 +140,11 @@ void main() {
     testWidgets('an order that leaves the list says so, with a way back',
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-261218-8K2F';
+      const id = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
       final h = await signedIn(tester,
-          orders: [uiOrder(id: id), uiOrder(id: 'MP-261208-3P7M')]);
+          orders: [uiOrder(id: id), uiOrder(id: 'c30c88b7-cf10-46ba-a438-01335e314ed9')]);
       await _open(tester, id);
-      h.portal.json('GET /api/orders', [uiOrder(id: 'MP-261208-3P7M')]);
+      h.portal.json('GET /api/orders', [uiOrder(id: 'c30c88b7-cf10-46ba-a438-01335e314ed9')]);
       await h.machines.refresh();
       await UiHarness.settle(tester);
       expect(_key('macpool-detail-gone'), findsOneWidget);
@@ -130,14 +152,14 @@ void main() {
       expect(find.text('fake-remote-password'), findsNothing);
       await _tap(tester, find.text(_zh[S.backToList]).last);
       expect(_key('macpool-machine-list'), findsOneWidget);
-      expect(_key('macpool-machine-MP-261208-3P7M'), findsOneWidget);
+      expect(_key('macpool-machine-c30c88b7-cf10-46ba-a438-01335e314ed9'), findsOneWidget);
       await h.tearDown(tester);
     });
 
     testWidgets('signing out leaves the detail page', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      final h = await signedIn(tester, orders: [uiOrder(id: 'MP-A')]);
-      await _open(tester, 'MP-A');
+      final h = await signedIn(tester, orders: [uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f')]);
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       await h.session.signOut();
       await UiHarness.settle(tester);
       expect(_key('macpool-sign-in'), findsOneWidget);
@@ -221,10 +243,10 @@ void main() {
 
     testWidgets('connect calls back with the order', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      final h = await signedIn(tester, orders: [uiOrder(id: 'MP-A')]);
-      await _open(tester, 'MP-A');
+      final h = await signedIn(tester, orders: [uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f')]);
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       await _tap(tester, _key('macpool-detail-connect'));
-      expect(h.connected, ['MP-A']);
+      expect(h.connected, ['74de2e37-b1cd-4698-a171-5f478452096f']);
       await h.tearDown(tester);
     });
 
@@ -232,16 +254,16 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final h = await signedIn(tester, orders: [
-        uiOrder(id: 'MP-A', hub: rdHubJson(on: false, traffic: null, giftGb: 100)),
+        uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', hub: rdHubJson(on: false, traffic: null, giftGb: 100)),
       ]);
-      await _open(tester, 'MP-A');
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       expect(find.text(_zh[S.noteAccelOff]), findsOneWidget);
       expect(find.text(_zh.f(S.giftOnFirst, {'gb': 100})), findsOneWidget);
       final panel = tester.getTopLeft(_key('macpool-detail-acceleration'));
       final tools = tester.getTopLeft(_key('macpool-other-tools'));
       expect(panel.dy, lessThan(tools.dy));
       expect(
-          _btn(tester, 'macpool-detail-turn-on-MP-A').onPressed, isNotNull);
+          _btn(tester, 'macpool-detail-turn-on-74de2e37-b1cd-4698-a171-5f478452096f').onPressed, isNotNull);
       await h.tearDown(tester);
     });
 
@@ -249,9 +271,9 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final h = await signedIn(tester, orders: [
-        uiOrder(id: 'MP-A', withHub: false),
+        uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', withHub: false),
       ]);
-      await _open(tester, 'MP-A');
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       final uu = tester.getTopLeft(_key('macpool-tool-uu'));
       final rd = tester.getTopLeft(_key('macpool-tool-rustdesk'));
       expect(uu.dy, lessThan(rd.dy));
@@ -268,22 +290,22 @@ void main() {
       await useWindow(tester, const Size(1100, 2400));
       final orders = [
         uiOrder(
-            id: 'MP-OUT',
+            id: 'de8f77fa-1336-428f-ab54-335600f502f9',
             hub: rdHubJson(traffic: traffic(100, 100, exhausted: true))),
-        uiOrder(id: 'MP-OK', hub: rdHubJson(traffic: traffic(10, 100))),
+        uiOrder(id: '6037ee94-64ce-4796-af2b-35ca14e8753c', hub: rdHubJson(traffic: traffic(10, 100))),
       ];
       final h = await signedIn(tester, orders: orders);
-      await _open(tester, 'MP-OUT');
+      await _open(tester, 'de8f77fa-1336-428f-ab54-335600f502f9');
       expect(find.text(_zh[S.noteExhausted]), findsOneWidget);
       // Used up: the main action.
-      expect(_btn(tester, 'macpool-detail-buy-MP-OUT').kind, ButtonKind.primary);
-      await _tap(tester, _key('macpool-detail-buy-MP-OUT'));
+      expect(_btn(tester, 'macpool-detail-buy-de8f77fa-1336-428f-ab54-335600f502f9').kind, ButtonKind.primary);
+      await _tap(tester, _key('macpool-detail-buy-de8f77fa-1336-428f-ab54-335600f502f9'));
       expect(_key('macpool-buy-page'), findsOneWidget);
       await _tap(tester, _key('macpool-buy-back'));
       await _back(tester);
       // Traffic left: still possible (the previous slice greyed it out).
-      await _open(tester, 'MP-OK');
-      final ok = _btn(tester, 'macpool-detail-buy-MP-OK');
+      await _open(tester, '6037ee94-64ce-4796-af2b-35ca14e8753c');
+      final ok = _btn(tester, 'macpool-detail-buy-6037ee94-64ce-4796-af2b-35ca14e8753c');
       expect(ok.onPressed, isNotNull);
       expect(ok.kind, ButtonKind.soft);
       await h.tearDown(tester);
@@ -292,9 +314,9 @@ void main() {
     testWidgets('on hold: the reason, no access, no tools', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final h = await signedIn(tester, orders: [
-        uiOrder(id: 'MP-A', onHold: true, holdReason: 'machine_unenrolled'),
+        uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', onHold: true, holdReason: 'machine_unenrolled'),
       ]);
-      await _open(tester, 'MP-A');
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       expect(find.text(_zh[S.holdUnenrolled]), findsOneWidget);
       expect(_key('macpool-mac-login'), findsNothing);
       expect(_key('macpool-other-tools'), findsNothing);
@@ -312,9 +334,9 @@ void main() {
       final copied = _clipboard(tester);
       final semantics = tester.ensureSemantics();
       final h = await signedIn(tester, orders: [
-        uiOrder(id: 'MP-A', hub: rdHubJson(on: false, traffic: null)),
+        uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', hub: rdHubJson(on: false, traffic: null)),
       ]);
-      await _open(tester, 'MP-A');
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       for (final p in _passwords) {
         expect(find.textContaining(p), findsNothing);
         expect(find.bySemanticsLabel(RegExp(RegExp.escape(p))), findsNothing);
@@ -371,7 +393,7 @@ void main() {
     test('the variant comes from rd_hub', () {
       AccelerationConfirmKind kind(Map<String, dynamic> hub,
               {bool on = true, bool canBuy = true}) =>
-          accelerationConfirmOf(_order(uiOrder(id: 'MP-A', hub: hub)),
+          accelerationConfirmOf(_order(uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', hub: hub)),
               on: on, canBuy: canBuy);
       expect(kind(rdHubJson(on: false, giftGb: 100, traffic: null)),
           AccelerationConfirmKind.onGift);
@@ -413,7 +435,7 @@ void main() {
       final h = await signedIn(tester,
           orders: [
             uiOrder(
-                id: 'MP-A',
+                id: '74de2e37-b1cd-4698-a171-5f478452096f',
                 state: state,
                 graceEnds: state == 'grace'
                     ? UiHarness.t0.add(const Duration(days: 2))
@@ -423,10 +445,10 @@ void main() {
           ],
           configure: (p) => p.json('GET /api/plans', plansJson(open: plansOpen)));
       if (fromList) {
-        await tester.tap(_key('macpool-accel-MP-A'));
+        await tester.tap(_key('macpool-accel-74de2e37-b1cd-4698-a171-5f478452096f'));
       } else {
-        await _open(tester, 'MP-A');
-        await tester.tap(_key('macpool-detail-accel-MP-A'));
+        await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
+        await tester.tap(_key('macpool-detail-accel-74de2e37-b1cd-4698-a171-5f478452096f'));
       }
       await _dialogAnimation(tester);
       expect(_key('macpool-accel-dialog'), findsOneWidget);
@@ -448,7 +470,7 @@ void main() {
       await tester.tap(_key('macpool-accel-cancel'));
       await _dialogAnimation(tester);
       expect(_key('macpool-accel-dialog'), findsNothing);
-      expect(h.portal.count('POST /api/orders/MP-A/rd-hub'), 0);
+      expect(h.portal.count('POST /api/orders/74de2e37-b1cd-4698-a171-5f478452096f/rd-hub'), 0);
       expect(h.toggles, isEmpty);
       await h.tearDown(tester);
     }
@@ -551,7 +573,7 @@ void main() {
     testWidgets('confirm switches, shows progress, then says it settled',
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester, orders: [
         uiOrder(id: id, hub: rdHubJson(on: false, giftGb: 100, traffic: null)),
       ]);
@@ -598,7 +620,7 @@ void main() {
     testWidgets('changed elsewhere while waiting: shown as read, neutrally',
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester, orders: [
         uiOrder(id: id, hub: rdHubJson(on: false, giftGb: 100, traffic: null)),
       ]);
@@ -628,7 +650,7 @@ void main() {
 
     testWidgets('a refused switch shows why on the page', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester, orders: [uiOrder(id: id)]);
       h.portal.on('POST /api/orders/$id/rd-hub',
           (_) => errorResponse(409, 'order_ending'));
@@ -650,7 +672,7 @@ void main() {
   group('portal pages', () {
     testWidgets('each entry asks for its documented page', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester,
           orders: [uiOrder(id: id)], configure: _webLinks);
       await _open(tester, id);
@@ -682,17 +704,17 @@ void main() {
     testWidgets('queued: leave the queue; moving: nothing', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final h = await signedIn(tester, orders: [
-        uiOrder(id: 'MP-Q', state: 'queued', withAccess: false, withHub: false),
-        uiOrder(id: 'MP-M', moving: true),
+        uiOrder(id: 'aa824841-bf19-430a-a1c6-227239f84438', state: 'queued', withAccess: false, withHub: false),
+        uiOrder(id: '529fa684-2b93-41c2-a823-be3c4aa33f92', moving: true),
       ], configure: _webLinks);
-      await _open(tester, 'MP-Q');
+      await _open(tester, 'aa824841-bf19-430a-a1c6-227239f84438');
       expect(find.text(_zh[S.opLeaveQueue]), findsOneWidget);
       expect(_key('macpool-op-reinstall'), findsNothing);
       await _tap(tester, _key('macpool-op-end'));
       expect(jsonDecode(h.portal.of(_webLink).single.body)['path'],
-          WebPaths.end('MP-Q'));
+          WebPaths.end('aa824841-bf19-430a-a1c6-227239f84438'));
       await _back(tester);
-      await _open(tester, 'MP-M');
+      await _open(tester, '529fa684-2b93-41c2-a823-be3c4aa33f92');
       expect(find.text(_zh[S.opsMoving]), findsOneWidget);
       expect(_key('macpool-op-order'), findsNothing);
       expect(_key('macpool-op-renew'), findsNothing);
@@ -701,7 +723,7 @@ void main() {
 
     testWidgets('offline: offers opening without signing in', (tester) async {
       await useWindow(tester, const Size(1100, 2400));
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester, orders: [uiOrder(id: id)],
           configure: (p) => p.on(_webLink, networkDown));
       await _open(tester, id);
@@ -719,7 +741,7 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final copied = _clipboard(tester);
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester,
           orders: [uiOrder(id: id)], configure: _webLinks);
       h.openResult = false;
@@ -745,10 +767,10 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final h = await signedIn(tester,
-          orders: [uiOrder(id: 'MP-A')],
+          orders: [uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f')],
           configure: (p) =>
               p.on(_webLink, (_) => errorResponse(422, 'invalid_path')));
-      await _open(tester, 'MP-A');
+      await _open(tester, '74de2e37-b1cd-4698-a171-5f478452096f');
       await _tap(tester, _key('macpool-op-egress'));
       expect(find.text(_zh[S.portalInvalid]), findsOneWidget);
       expect(_key('macpool-open-without-sign-in'), findsNothing);
@@ -761,7 +783,7 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 2400));
       final copied = _clipboard(tester);
-      const id = 'MP-A';
+      const id = '74de2e37-b1cd-4698-a171-5f478452096f';
       final h = await signedIn(tester, orders: [uiOrder(id: id)]);
       await _open(tester, id);
       h.portal.on('GET /api/orders', networkDown);

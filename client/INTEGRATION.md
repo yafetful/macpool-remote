@@ -59,7 +59,7 @@ which need their platform).
 
 Analysis results on fresh copies of the 1.5.5 tree (`git archive 1.5.5` plus the `hbb_common`
 submodule at its 1.5.5 commit) with `rebrand.py <tree> macos` and `rebrand.py <tree> windows`
-applied (`--check` afterwards: 0 pending, 125 in place for macOS, 140 for Windows), compared with
+applied (`--check` afterwards: 0 pending, 126 in place for macOS, 141 for Windows), compared with
 an unedited 1.5.5 copy [analysed]:
 
 - `flutter analyze --no-pub lib/macpool`: no issues (both trees); the overlay's own tests and

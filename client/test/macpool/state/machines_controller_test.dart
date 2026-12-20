@@ -10,7 +10,7 @@ import '../api/fixtures.dart';
 import 'harness.dart';
 
 const _orders = 'GET /api/orders';
-const _id = 'MP-TEST-0001';
+const _id = 'efd93e24-3850-47be-aeb0-baf5ea68002c';
 const _orderRoute = 'GET /api/orders/$_id';
 const _switchRoute = 'POST /api/orders/$_id/rd-hub';
 
@@ -31,11 +31,11 @@ void main() {
       withHarness((h) {
         final m = _signedIn(h, orders: [
           orderJson(),
-          orderJson(id: 'MP-TEST-0002', state: 'ended', access: null,
+          orderJson(id: 'a7e0b0a0-c016-499d-a84c-54d256cf4548', state: 'ended', access: null,
               rdHub: null),
-          orderJson(id: 'MP-TEST-0003', state: 'pending_payment',
+          orderJson(id: 'd20493f3-15c8-48d1-a3ad-7cad58781992', state: 'pending_payment',
               access: null, rdHub: null),
-          orderJson(id: 'MP-TEST-0004', state: 'queued', access: null,
+          orderJson(id: 'd81115fd-d5a9-4715-a7d5-95489be5d742', state: 'queued', access: null,
               rdHub: null),
         ]);
         expect(h.portal.count(_orders), 1);
@@ -47,8 +47,8 @@ void main() {
         expect(m.lastFailure, isNull);
         expect(m.lastSuccessAt, Harness.t0);
         expect(m.entries, hasLength(4));
-        expect(m.current.map((e) => e.id), [_id, 'MP-TEST-0004']);
-        expect(m.history.map((e) => e.id), ['MP-TEST-0002']);
+        expect(m.current.map((e) => e.id), [_id, 'd81115fd-d5a9-4715-a7d5-95489be5d742']);
+        expect(m.history.map((e) => e.id), ['a7e0b0a0-c016-499d-a84c-54d256cf4548']);
         final e = m.entry(_id)!;
         expect(e.view, machineViewOf(e.order));
         expect(e.view.canConnect, isTrue);
@@ -342,7 +342,7 @@ void main() {
       withHarness((h) {
         _signedIn(h, orders: [
           orderJson(),
-          orderJson(id: 'MP-TEST-0002', state: 'queued', access: null,
+          orderJson(id: 'a7e0b0a0-c016-499d-a84c-54d256cf4548', state: 'queued', access: null,
               rdHub: null),
         ]);
       }, secrets: secrets, cache: cache);
@@ -360,7 +360,7 @@ void main() {
         expect(m.isStale, isTrue);
         expect(m.lastSuccessAt, Harness.t0);
         expect(m.lastFailure!.kind, ApiFailureKind.network);
-        expect(m.entries.map((e) => e.id), [_id, 'MP-TEST-0002']);
+        expect(m.entries.map((e) => e.id), [_id, 'a7e0b0a0-c016-499d-a84c-54d256cf4548']);
         final e = m.entry(_id)!;
         final fresh = Order.fromJson(orderJson());
         expect(e.view, machineViewOf(fresh));
@@ -470,7 +470,7 @@ void main() {
         _signedIn(h, orders: [
           orderJson(state: 'some_new_state', access: null, rdHub: null),
           orderJson(
-              id: 'MP-TEST-0002',
+              id: 'a7e0b0a0-c016-499d-a84c-54d256cf4548',
               rdHub: rdHubJson(refusal: 'some_new_refusal')),
         ]);
       }, secrets: secrets, cache: cache);
@@ -481,9 +481,9 @@ void main() {
         h.flush();
         expect(m.entry(_id)!.order.state, OrderState.other);
         expect(m.entry(_id)!.view.status, MachineStatus.unknownState);
-        expect(m.entry('MP-TEST-0002')!.order.rdHub!.refusal,
+        expect(m.entry('a7e0b0a0-c016-499d-a84c-54d256cf4548')!.order.rdHub!.refusal,
             RdHubRefusal.other);
-        expect(m.entry('MP-TEST-0002')!.view.toggleEnabled, isFalse);
+        expect(m.entry('a7e0b0a0-c016-499d-a84c-54d256cf4548')!.view.toggleEnabled, isFalse);
       }, secrets: secrets, cache: cache);
     });
 

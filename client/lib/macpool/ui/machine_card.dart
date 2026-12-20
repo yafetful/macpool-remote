@@ -137,7 +137,7 @@ class MachineCard extends StatelessWidget {
             children: [
               _nameLink(context),
               const SizedBox(height: 4),
-              Text(order.id,
+              Text(shortOrderNumber(order.id),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: text.mono(MacPoolMetrics.textFootnote,
@@ -573,7 +573,7 @@ class MachineCard extends StatelessWidget {
 /// The machine's name: the plan name in the UI language, else the plan
 /// code.
 String machineName(MacPoolStrings s, Order order) =>
-    order.planName.pick(zhFirst: s.isZh, fallback: order.plan);
+    planDisplayName(order, zh: s.isZh);
 
 /// The term of an active order ends within [kExpiringSoon].
 bool isExpiringSoon(Order order, DateTime now) {

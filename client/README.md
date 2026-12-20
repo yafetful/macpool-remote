@@ -10,7 +10,8 @@ them in it:
 1. The API layer, `lib/macpool/api/`: models, an HTTP client and error mapping for the MacPool
    portal's public client API, plus a few pure helpers (PKCE, version comparison, what the client
    may do with a machine, which payment methods to offer and the estimated Alipay amount,
-   recommended polling intervals).
+   recommended polling intervals, and how a plan name and an order number are shown:
+   `planDisplayName` and `shortOrderNumber` in `display.dart`, the portal's own rules).
 2. The state layer, `lib/macpool/state/`, between the API layer and the UI (see below).
 3. The UI, `lib/macpool/ui/`: theme, strings, the sign-in screens, the machine list, a
    machine's detail page, the acceleration confirmation, buying traffic and waiting for the
@@ -150,6 +151,10 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    `onOpenHelp` and `onNetworkSettings`, and the optional `outcomes` (session outcomes, shown over
    the detail page it opens) and `deviceCode` (the device-code entry). Mount it below a
    `MaterialApp`; it brings its own theme.
+
+Every machine name comes from `planDisplayName` and every order number shown or copied is
+`shortOrderNumber` (the first 8 characters of the order's UUID, upper-cased); API calls and
+portal paths keep the full `id`.
 
 What can be done with a machine is taken from the API layer's `MachineView` only; the card
 and the detail page decide how it looks, not what is allowed. MacPool Remote connects only

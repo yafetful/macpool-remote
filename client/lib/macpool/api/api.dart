@@ -6,6 +6,7 @@ export 'account.dart';
 export 'auth.dart';
 export 'client.dart';
 export 'config.dart';
+export 'display.dart';
 export 'errors.dart';
 export 'intervals.dart';
 export 'machine_state.dart';

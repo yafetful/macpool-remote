@@ -173,7 +173,7 @@ void main() {
       await h.elapse(tester, const Duration(seconds: 2));
       expect(h.session.isSignedIn, isTrue);
       expect(find.byKey(const ValueKey('macpool-shell')), findsOneWidget);
-      expect(find.byKey(const ValueKey('macpool-machine-MP-TEST-0001')),
+      expect(find.byKey(const ValueKey('macpool-machine-efd93e24-3850-47be-aeb0-baf5ea68002c')),
           findsOneWidget);
       await h.tearDown(tester);
     });
@@ -341,9 +341,9 @@ void main() {
         }
       }
       // The first machine that can connect gets the filled button.
-      expect(_buttonByKey(tester, 'macpool-connect-MP-261218-8K2F').kind,
+      expect(_buttonByKey(tester, 'macpool-connect-167532d5-5f78-41bb-a418-7a3a2223ec5a').kind,
           ButtonKind.primary);
-      expect(_buttonByKey(tester, 'macpool-connect-MP-261208-3P7M').kind,
+      expect(_buttonByKey(tester, 'macpool-connect-c30c88b7-cf10-46ba-a438-01335e314ed9').kind,
           ButtonKind.soft);
       await h.tearDown(tester);
     });
@@ -352,18 +352,18 @@ void main() {
       await useWindow(tester, const Size(1100, 4000));
       final h = await signedIn(tester);
       await tester.tap(
-          find.byKey(const ValueKey('macpool-connect-MP-261218-8K2F')));
+          find.byKey(const ValueKey('macpool-connect-167532d5-5f78-41bb-a418-7a3a2223ec5a')));
       await UiHarness.settle(tester);
-      expect(h.connected, ['MP-261218-8K2F']);
+      expect(h.connected, ['167532d5-5f78-41bb-a418-7a3a2223ec5a']);
       await tester.tap(find.text(_zh[S.rentAMac]));
       expect(h.portalOpened, 1);
       // The switch asks first; nothing is sent without confirming.
       await tester
-          .tap(find.byKey(const ValueKey('macpool-accel-MP-261210-5X2A')));
+          .tap(find.byKey(const ValueKey('macpool-accel-584e89d8-81a2-4439-abac-709ef47c1d79')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('macpool-accel-dialog')), findsOneWidget);
-      expect(h.portal.count('POST /api/orders/MP-261210-5X2A/rd-hub'), 0);
+      expect(h.portal.count('POST /api/orders/584e89d8-81a2-4439-abac-709ef47c1d79/rd-hub'), 0);
       expect(h.toggles, isEmpty);
       await tester.tap(find.byKey(const ValueKey('macpool-accel-cancel')));
       await tester.pump();
@@ -418,7 +418,7 @@ void main() {
       expect(
           tester
               .widget<MpSwitch>(
-                  find.byKey(const ValueKey('macpool-accel-MP-261210-5X2A')))
+                  find.byKey(const ValueKey('macpool-accel-584e89d8-81a2-4439-abac-709ef47c1d79')))
               .onChanged,
           isNotNull);
 
@@ -442,13 +442,13 @@ void main() {
               .onPressed,
           isNull);
       // Connect works on the cached details.
-      final connect = find.byKey(const ValueKey('macpool-connect-MP-261218-8K2F'));
-      expect(_buttonByKey(tester, 'macpool-connect-MP-261218-8K2F').onPressed,
+      final connect = find.byKey(const ValueKey('macpool-connect-167532d5-5f78-41bb-a418-7a3a2223ec5a'));
+      expect(_buttonByKey(tester, 'macpool-connect-167532d5-5f78-41bb-a418-7a3a2223ec5a').onPressed,
           isNotNull);
       await tester.tap(connect);
-      expect(h.connected, ['MP-261218-8K2F']);
+      expect(h.connected, ['167532d5-5f78-41bb-a418-7a3a2223ec5a']);
       // The switch needs the portal.
-      for (final id in ['MP-261210-5X2A', 'MP-261208-3P7M']) {
+      for (final id in ['584e89d8-81a2-4439-abac-709ef47c1d79', 'c30c88b7-cf10-46ba-a438-01335e314ed9']) {
         expect(
             tester
                 .widget<MpSwitch>(find.byKey(ValueKey('macpool-accel-$id')))
@@ -471,7 +471,7 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 4000));
       final h = await signedIn(tester);
-      const id = 'MP-261210-5X2A';
+      const id = '584e89d8-81a2-4439-abac-709ef47c1d79';
       h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
           202);
       h.portal.json('GET /api/orders/$id',
@@ -489,7 +489,7 @@ void main() {
         (tester) async {
       await useWindow(tester, const Size(1100, 4000));
       final h = await signedIn(tester);
-      const id = 'MP-261125-7519';
+      const id = 'e45657b1-0168-4b1e-a099-aec74ff39a5e';
       h.portal.on('POST /api/orders/$id/rd-hub',
           (_) => errorResponse(409, 'order_ending'));
       await h.machines.setAcceleration(id, false);
@@ -524,7 +524,7 @@ void main() {
       pending.complete(jsonResponse([orderJson()]));
       await UiHarness.settle(tester);
       expect(find.byType(MpSkeletonCard), findsNothing);
-      expect(find.byKey(const ValueKey('macpool-machine-MP-TEST-0001')),
+      expect(find.byKey(const ValueKey('macpool-machine-efd93e24-3850-47be-aeb0-baf5ea68002c')),
           findsOneWidget);
       await h.tearDown(tester);
     });

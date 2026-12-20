@@ -16,7 +16,7 @@ Map<String, dynamic> _n(int id, String kind,
     {
       'id': id,
       'kind': kind,
-      'data': data ?? {'order_id': 'MP-TEST-0001'},
+      'data': data ?? {'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c'},
       'created_at': '2026-12-19T08:30:00Z',
       'read': read,
     };
@@ -25,7 +25,7 @@ List<Map<String, dynamic>> _three({bool allRead = false}) => [
       _n(3, 'rd_traffic_out',
           read: allRead,
           data: {
-            'order_id': 'MP-TEST-0001',
+            'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
             'used_bytes': 1,
             'total_bytes': 1,
           }),

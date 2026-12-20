@@ -77,7 +77,7 @@ void main() {
           'state': 'pending',
         },
       ));
-      expect(o.id, 'MP-TEST-0001');
+      expect(o.id, 'efd93e24-3850-47be-aeb0-baf5ea68002c');
       expect(o.plan, 'm4-test');
       expect(o.planName.pick(zhFirst: true, fallback: o.plan), 'Test plan');
       expect(o.state, OrderState.active);
@@ -238,8 +238,8 @@ void main() {
 
     test('list', () {
       final list =
-          Order.listFromJson([orderJson(), orderJson(id: 'MP-TEST-0002')]);
-      expect(list.map((o) => o.id), ['MP-TEST-0001', 'MP-TEST-0002']);
+          Order.listFromJson([orderJson(), orderJson(id: 'a7e0b0a0-c016-499d-a84c-54d256cf4548')]);
+      expect(list.map((o) => o.id), ['efd93e24-3850-47be-aeb0-baf5ea68002c', 'a7e0b0a0-c016-499d-a84c-54d256cf4548']);
     });
   });
 
@@ -268,7 +268,7 @@ void main() {
 
     test('created payment carries the exact Alipay charge', () {
       final created = TrafficPurchase.fromJson({
-        'order_id': 'MP-TEST-0001',
+        'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
         'payment': {
           'id': 'pay-test-1',
           'state': 'pending',
@@ -409,7 +409,7 @@ void main() {
           'id': 123,
           'kind': 'rd_traffic_out',
           'data': {
-            'order_id': 'MP-TEST-0001',
+            'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
             'used_bytes': 1,
             'total_bytes': 1
           },
@@ -419,7 +419,7 @@ void main() {
         {
           'id': 124,
           'kind': 'rd_hub_on',
-          'data': {'order_id': 'MP-TEST-0001', 'by': 'customer', 'gift_gb': 0},
+          'data': {'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c', 'by': 'customer', 'gift_gb': 0},
           'created_at': '2026-12-19T08:30:00Z',
           'read': true,
         },
@@ -436,7 +436,7 @@ void main() {
         },
       ]);
       expect(list[0].kind, NotificationKind.rdTrafficOut);
-      expect(list[0].orderId, 'MP-TEST-0001');
+      expect(list[0].orderId, 'efd93e24-3850-47be-aeb0-baf5ea68002c');
       expect(list[0].totalBytes, 1);
       expect(list[1].by, NotificationActor.customer);
       expect(list[1].giftGb, 0);
@@ -478,9 +478,9 @@ void main() {
 
   group('WebPaths', () {
     test('order pages', () {
-      expect(WebPaths.sshKey('MP-TEST-0001'), '/orders/MP-TEST-0001#ssh-key');
+      expect(WebPaths.sshKey('efd93e24-3850-47be-aeb0-baf5ea68002c'), '/orders/efd93e24-3850-47be-aeb0-baf5ea68002c#ssh-key');
       expect(
-          WebPaths.changeEgress('MP-TEST-0001'), '/orders/MP-TEST-0001/egress');
+          WebPaths.changeEgress('efd93e24-3850-47be-aeb0-baf5ea68002c'), '/orders/efd93e24-3850-47be-aeb0-baf5ea68002c/egress');
       expect(WebPaths.order('a/b'), '/orders/a%2Fb');
     });
 
@@ -509,7 +509,7 @@ void main() {
         expect(WebPaths.isPublicPage(p), isTrue, reason: p);
       }
       expect(WebPaths.isPublicPage(WebPaths.notifications), isFalse);
-      expect(WebPaths.isPublicPage(WebPaths.order('MP-TEST-0001')), isFalse);
+      expect(WebPaths.isPublicPage(WebPaths.order('efd93e24-3850-47be-aeb0-baf5ea68002c')), isFalse);
       expect(WebPaths.isPublicPage('/terms#x'), isFalse);
     });
   });

@@ -113,8 +113,8 @@ void main() {
 
     test('JSON body has Content-Type application/json', () async {
       final rec = _Recorder(
-          (_) => _json({'order_id': 'MP-TEST-0001', 'on': true}, 202));
-      await rec.api().setRdHub('MP-TEST-0001', on: true);
+          (_) => _json({'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c', 'on': true}, 202));
+      await rec.api().setRdHub('efd93e24-3850-47be-aeb0-baf5ea68002c', on: true);
       expect(rec.last.headers['Content-Type'], 'application/json');
       expect(rec.lastBody, {'on': true});
     });
@@ -214,12 +214,12 @@ void main() {
     test('orders, order, payment', () async {
       final rec = _Recorder((r) => switch (r.url.path) {
             '/api/orders' => _json([orderJson()]),
-            '/api/orders/MP-TEST-0001' => _json(orderJson()),
+            '/api/orders/efd93e24-3850-47be-aeb0-baf5ea68002c' => _json(orderJson()),
             _ => _json(paymentJson()),
           });
       final api = rec.api();
-      expect((await api.getOrders()).single.id, 'MP-TEST-0001');
-      expect((await api.getOrder('MP-TEST-0001')).state, OrderState.active);
+      expect((await api.getOrders()).single.id, 'efd93e24-3850-47be-aeb0-baf5ea68002c');
+      expect((await api.getOrder('efd93e24-3850-47be-aeb0-baf5ea68002c')).state, OrderState.active);
       expect((await api.getPayment('pay-test-1')).state, PaymentState.pending);
       expect(rec.requests.last.url.path, '/api/payments/pay-test-1');
     });
@@ -232,7 +232,7 @@ void main() {
 
     test('rd-traffic', () async {
       final rec = _Recorder((_) => _json({
-            'order_id': 'MP-TEST-0001',
+            'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
             'payment': {
               'id': 'pay-test-1',
               'state': 'pending',
@@ -244,8 +244,8 @@ void main() {
           }, 201));
       final res = await rec
           .api()
-          .buyRdTraffic('MP-TEST-0001', gb: 50, method: PaymentMethod.alipay);
-      expect(rec.last.url.path, '/api/orders/MP-TEST-0001/rd-traffic');
+          .buyRdTraffic('efd93e24-3850-47be-aeb0-baf5ea68002c', gb: 50, method: PaymentMethod.alipay);
+      expect(rec.last.url.path, '/api/orders/efd93e24-3850-47be-aeb0-baf5ea68002c/rd-traffic');
       expect(rec.lastBody, {'gb': 50, 'method': 'alipay'});
       expect(res.payment.method, PaymentMethod.alipay);
       expect(res.payment.url, isNotNull);
@@ -253,7 +253,7 @@ void main() {
 
     test('rd-traffic defaults to card and rejects other', () async {
       final rec = _Recorder((_) => _json({
-            'order_id': 'MP-TEST-0001',
+            'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
             'payment': {
               'id': 'pay-test-1',
               'state': 'pending',
@@ -263,10 +263,10 @@ void main() {
               'url': null,
             },
           }, 201));
-      await rec.api().buyRdTraffic('MP-TEST-0001', gb: 50);
+      await rec.api().buyRdTraffic('efd93e24-3850-47be-aeb0-baf5ea68002c', gb: 50);
       expect(rec.lastBody, {'gb': 50, 'method': 'card'});
       expect(
-          () => rec.api().buyRdTraffic('MP-TEST-0001',
+          () => rec.api().buyRdTraffic('efd93e24-3850-47be-aeb0-baf5ea68002c',
               gb: 50, method: PaymentMethod.other),
           throwsArgumentError);
     });
@@ -277,9 +277,9 @@ void main() {
             'expires_in': 60,
           }, 201));
       final link =
-          await rec.api().createWebLink(WebPaths.sshKey('MP-TEST-0001'));
+          await rec.api().createWebLink(WebPaths.sshKey('efd93e24-3850-47be-aeb0-baf5ea68002c'));
       expect(rec.last.url.path, '/api/client/web-link');
-      expect(rec.lastBody, {'path': '/orders/MP-TEST-0001#ssh-key'});
+      expect(rec.lastBody, {'path': '/orders/efd93e24-3850-47be-aeb0-baf5ea68002c#ssh-key'});
       expect(link.expiresIn, const Duration(seconds: 60));
       expect(() => rec.api().createWebLink('/api/me'), throwsArgumentError);
     });
@@ -313,7 +313,7 @@ void main() {
                 'id': 123,
                 'kind': 'rd_traffic_low',
                 'data': {
-                  'order_id': 'MP-TEST-0001',
+                  'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
                   'used_bytes': 8,
                   'total_bytes': 10
                 },
@@ -350,7 +350,7 @@ void main() {
       final rec = _Recorder((_) => _json({
             'detail': {'code': 'rd_hub_already_on', 'message': 'already on'}
           }, 409));
-      final e = await _fails(rec.api().setRdHub('MP-TEST-0001', on: true));
+      final e = await _fails(rec.api().setRdHub('efd93e24-3850-47be-aeb0-baf5ea68002c', on: true));
       expect(e.kind, ApiFailureKind.rejected);
       expect(e.code, ApiErrorCode.rdHubAlreadyOn);
     });
@@ -407,7 +407,7 @@ void main() {
               }
             ]
           }, 422));
-      final e = await _fails(rec.api().setRdHub('MP-TEST-0001', on: true));
+      final e = await _fails(rec.api().setRdHub('efd93e24-3850-47be-aeb0-baf5ea68002c', on: true));
       expect(e.kind, ApiFailureKind.unexpected);
       expect(e.code, ApiErrorCode.other);
       expect(e.statusCode, 422);
@@ -468,7 +468,7 @@ void main() {
         final rec = _Recorder((_) => _json({
               'detail': {'code': code, 'message': 'x'}
             }, status));
-        final e = await _fails(rec.api().buyRdTraffic('MP-TEST-0001', gb: 50));
+        final e = await _fails(rec.api().buyRdTraffic('efd93e24-3850-47be-aeb0-baf5ea68002c', gb: 50));
         expect(e.kind, ApiFailureKind.rejected);
         expect(e.code, expected);
       }

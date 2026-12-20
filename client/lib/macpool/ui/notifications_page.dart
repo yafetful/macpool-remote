@@ -38,7 +38,9 @@ NotificationText notificationText(MacPoolStrings s, PortalNotification n,
     {Order? order, required DateTime now}) {
   final machine = order != null
       ? machineName(s, order)
-      : (n.orderId ?? s[S.yourMachine]);
+      : (n.orderId == null
+          ? s[S.yourMachine]
+          : shortOrderNumber(n.orderId!));
   String f(S key, [Map<String, Object> more = const {}]) =>
       s.f(key, {'machine': machine, ...more});
   switch (n.kind) {

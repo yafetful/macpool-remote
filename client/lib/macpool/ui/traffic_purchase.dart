@@ -299,7 +299,7 @@ class _TrafficPurchasePageState extends State<TrafficPurchasePage> {
             Text(machineName(s, entry.order),
                 style: text.callout
                     .copyWith(fontWeight: MacPoolMetrics.weightSemibold)),
-            Text(entry.order.id,
+            Text(shortOrderNumber(entry.order.id),
                 style: text.mono(MacPoolMetrics.textFootnote,
                     color: t.textSecondary)),
           ],

@@ -10,7 +10,7 @@ import '../api/fixtures.dart';
 import 'harness.dart';
 
 const _orders = 'GET /api/orders';
-const _id = 'MP-TEST-0001';
+const _id = 'efd93e24-3850-47be-aeb0-baf5ea68002c';
 const _create = 'POST /api/orders/$_id/rd-traffic';
 const _pay1 = 'GET /api/payments/pay-test-1';
 const _pay2 = 'GET /api/payments/pay-test-2';
@@ -160,7 +160,7 @@ void main() {
     test('blocked: unknown order, payments closed, options never read', () {
       withHarness((h) {
         final c = _signedIn(h);
-        expect(c.offerFor('MP-NOPE').block, PackOfferBlock.noSuchOrder);
+        expect(c.offerFor('1f6658c6-c7db-468b-ac9e-c5bf3d06ea34').block, PackOfferBlock.noSuchOrder);
         h.portal.json('GET /api/plans', plansJson(open: false));
         h.run(h.machines().refresh);
         expect(c.offerFor(_id).block, PackOfferBlock.paymentsClosed);

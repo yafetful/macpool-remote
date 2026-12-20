@@ -259,10 +259,12 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
           spacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(order.id,
+            Text(shortOrderNumber(order.id),
                 style: text.mono(MacPoolMetrics.textFootnote,
                     color: t.textSecondary)),
-            MpCopyButton(read: () => order.id, label: s[S.copyOrderId]),
+            MpCopyButton(
+                read: () => shortOrderNumber(order.id),
+                label: s[S.copyOrderId]),
             if (fact != null)
               Padding(
                 padding: const EdgeInsets.only(left: 8),

@@ -31,7 +31,7 @@ Future<UiHarness> _start(WidgetTester tester,
     void Function(FakePortal p)? configure}) async {
   await useWindow(tester, const Size(1100, 1600));
   return signedIn(tester,
-      orders: [uiOrder(id: 'MP-A', hub: rdHubJson(traffic: traffic(82, 100)))],
+      orders: [uiOrder(id: '74de2e37-b1cd-4698-a171-5f478452096f', hub: rdHubJson(traffic: traffic(82, 100)))],
       configure: (p) {
     p.json('GET /api/me', meJson(unread: unread, displayName: 'Demo'));
     p.json(_list, list ?? sampleNotifications());
@@ -247,7 +247,7 @@ void main() {
     final now = UiHarness.t0;
     for (final k in NotificationKind.values) {
       final n = PortalNotification.fromJson(notificationJson(1, k.wire, data: {
-        'order_id': 'MP-A',
+        'order_id': '74de2e37-b1cd-4698-a171-5f478452096f',
         'by': 'operator',
         'gift_gb': 100,
         'used_bytes': kGb,
@@ -271,8 +271,8 @@ void main() {
     }
     final added = PortalNotification.fromJson(notificationJson(
         1, 'rd_traffic_added',
-        data: {'order_id': 'MP-A', 'bytes': 50 * kGb, 'by': 'purchase'}));
+        data: {'order_id': '74de2e37-b1cd-4698-a171-5f478452096f', 'bytes': 50 * kGb, 'by': 'purchase'}));
     expect(notificationText(_zh, added, now: now).body,
-        'MP-A增加了 50 GB 加速流量。');
+        '74DE2E37增加了 50 GB 加速流量。');
   });
 }

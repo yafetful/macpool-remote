@@ -12,7 +12,7 @@ import 'ui_harness.dart';
 // B4, B11) and "connect with a device code" (B9). All values are fake.
 
 const _zh = MacPoolStrings(MacPoolLanguage.zh);
-const _id = 'MP-261218-8K2F';
+const _id = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
 const _peer = '862419305';
 
 Finder _key(String k) => find.byKey(ValueKey(k));

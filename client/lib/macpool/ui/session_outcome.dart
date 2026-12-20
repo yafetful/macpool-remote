@@ -139,7 +139,10 @@ class SessionOutcomePanel extends StatelessWidget {
     final subtitle = o.isDeviceCode
         ? s.f(S.outcomeDeviceSubtitle,
             {'code': formatId?.call(o.peerId) ?? o.peerId})
-        : (entry == null ? null : machineName(s, entry!.order));
+        : (entry == null
+            ? null
+            : '${machineName(s, entry!.order)} · '
+                '${shortOrderNumber(entry!.order.id)}');
 
     final body = <Widget>[];
     final buttons = <Widget>[];

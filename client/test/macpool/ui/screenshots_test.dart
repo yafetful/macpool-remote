@@ -276,7 +276,7 @@ Future<void> _tapOp(WidgetTester t, String op) async {
 
 // Session outcome (B4, B11) and device code (B9) -----------------------------
 
-const _sessionId = 'MP-261218-8K2F';
+const _sessionId = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
 const _sessionPeer = '128507336';
 
 /// Signed in; a session to [_sessionId] failed with [text] (after being
@@ -340,7 +340,7 @@ Future<UiHarness> _codeDialog(WidgetTester t, Brightness b, MacPoolLanguage l,
 
 // Buying traffic, notifications, settings ---------------------------------
 
-const _buyId = 'MP-261218-8K2F';
+const _buyId = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
 
 String _checkoutUrl(String id) => 'https://checkout.example.com/pay/$id';
 
@@ -431,29 +431,29 @@ void _notificationsConfig(FakePortal p) {
   p.json('GET /api/me', meJson(unread: 3, displayName: 'Demo'));
   p.json('GET /api/notifications', [
     notificationJson(5, 'order_delivered',
-        data: {'order_id': 'MP-261218-8K2F'}),
+        data: {'order_id': '167532d5-5f78-41bb-a418-7a3a2223ec5a'}),
     notificationJson(4, 'rd_traffic_low',
         ago: const Duration(minutes: 36),
         data: {
-          'order_id': 'MP-261208-3P7M',
+          'order_id': 'c30c88b7-cf10-46ba-a438-01335e314ed9',
           'used_bytes': (95.9 * kGb).round(),
           'total_bytes': 100 * kGb,
         }),
     notificationJson(3, 'order_expiring',
         ago: const Duration(hours: 2),
         data: {
-          'order_id': 'MP-261120-6N9D',
+          'order_id': '41c4d53f-daaa-47b9-a8db-0d0805705267',
           'expires_at': iso(UiHarness.t0.add(const Duration(hours: 27))),
         }),
     notificationJson(2, 'rd_traffic_out',
         read: true,
         ago: const Duration(hours: 20),
-        data: {'order_id': 'MP-261201-7512', 'used_bytes': 1, 'total_bytes': 1}),
+        data: {'order_id': 'f9200f54-d0e3-477d-ae6e-e7dd1fb35743', 'used_bytes': 1, 'total_bytes': 1}),
     notificationJson(6, 'rd_traffic_added',
         read: true,
         ago: const Duration(hours: 22),
         data: {
-          'order_id': 'MP-261201-7512',
+          'order_id': 'f9200f54-d0e3-477d-ae6e-e7dd1fb35743',
           'bytes': 100 * kGb,
           'by': 'purchase'
         }),
@@ -470,7 +470,7 @@ void _notificationsConfig(FakePortal p) {
     notificationJson(8, 'password_reset',
         read: true,
         ago: const Duration(days: 7),
-        data: {'order_id': 'MP-261218-8K2F'}),
+        data: {'order_id': '167532d5-5f78-41bb-a418-7a3a2223ec5a'}),
   ]);
   p.json('POST /api/notifications/read', {'ok': true});
 }
@@ -604,13 +604,13 @@ void main() {
     _screen('b1-machines-all-states', (t, b, l) async {
       final h = await _signedIn(t, b, l);
       // A switch under way and one that was refused.
-      const on = 'MP-261210-5X2A';
+      const on = '584e89d8-81a2-4439-abac-709ef47c1d79';
       h.portal.json('POST /api/orders/$on/rd-hub', {'order_id': on, 'on': true},
           202);
       h.portal.json('GET /api/orders/$on',
           uiOrder(id: on, hub: rdHubJson(settled: false, traffic: null)));
       h.machines.setAcceleration(on, true).ignore();
-      const refused = 'MP-261125-7519';
+      const refused = 'e45657b1-0168-4b1e-a099-aec74ff39a5e';
       h.portal.on('POST /api/orders/$refused/rd-hub',
           (_) => errorResponse(409, 'order_ending'));
       h.machines.setAcceleration(refused, false).ignore();
@@ -622,8 +622,8 @@ void main() {
         languages: MacPoolLanguage.values);
     _screen('b1-machines-switch-results', (t, b, l) async {
       // Switched off and settled; switched on but changed elsewhere.
-      const off = 'MP-261218-8K2F';
-      const elsewhere = 'MP-261210-5X2A';
+      const off = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
+      const elsewhere = '584e89d8-81a2-4439-abac-709ef47c1d79';
       final offHub = rdHubJson(on: false, traffic: traffic(62.8, 100));
       final elsewhereHub = rdHubJson(on: false, giftGb: 100, traffic: null);
       final h = await _signedIn(t, b, l, orders: [
@@ -676,7 +676,7 @@ void main() {
     _screen('b1-machines-narrow', _signedIn,
         size: const Size(800, 600), brightness: Brightness.values);
     // Machine detail.
-    final inUse = _machine('MP-261218-8K2F',
+    final inUse = _machine('167532d5-5f78-41bb-a418-7a3a2223ec5a',
         hub: rdHubJson(traffic: traffic(62.8, 100)));
     _screen('b2-detail', (t, b, l) => _detail(t, b, l, [inUse]),
         brightness: Brightness.values, languages: MacPoolLanguage.values);
@@ -689,7 +689,7 @@ void main() {
     _screen(
         'b2-detail-low',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261208-3P7M',
+              _machine('c30c88b7-cf10-46ba-a438-01335e314ed9',
                   zh: '标准版',
                   en: 'Standard',
                   expires: UiHarness.t0.add(const Duration(hours: 27)),
@@ -699,14 +699,14 @@ void main() {
     _screen(
         'b2-detail-accel-off',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261210-5X2A',
+              _machine('584e89d8-81a2-4439-abac-709ef47c1d79',
                   hub: rdHubJson(on: false, giftGb: 100, traffic: null))
             ]),
         size: _tall,
         languages: MacPoolLanguage.values);
     _screen('b2-detail-accel-off-revealed', (t, b, l) async {
       final h = await _detail(t, b, l, [
-        _machine('MP-261210-5X2A',
+        _machine('584e89d8-81a2-4439-abac-709ef47c1d79',
             hub: rdHubJson(on: false, traffic: traffic(62.8, 100)))
       ]);
       await t.tap(find
@@ -727,7 +727,7 @@ void main() {
     _screen(
         'b2-detail-no-accel',
         (t, b, l) =>
-            _detail(t, b, l, [_machine('MP-261205-7514', withHub: false)]),
+            _detail(t, b, l, [_machine('854d2655-4162-409e-a406-471884cb6ea4', withHub: false)]),
         size: _tall);
     _screen(
         'b2-detail-exhausted',
@@ -736,7 +736,7 @@ void main() {
             b,
             l,
             [
-              _machine('MP-261201-7512',
+              _machine('f9200f54-d0e3-477d-ae6e-e7dd1fb35743',
                   hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))
             ]),
         size: _tall,
@@ -744,7 +744,7 @@ void main() {
     _screen(
         'b2-detail-no-traffic',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261215-8R13',
+              _machine('a468b7f5-d775-4871-a632-581e43c51c89',
                   zh: '标准版',
                   en: 'Standard',
                   termUnit: 'week',
@@ -753,7 +753,7 @@ void main() {
             ]),
         size: _tall);
     _screen('b2-detail-switching', (t, b, l) async {
-      const id = 'MP-261210-5X2A';
+      const id = '584e89d8-81a2-4439-abac-709ef47c1d79';
       final h = await _detail(t, b, l, [
         _machine(id, hub: rdHubJson(on: false, giftGb: 100, traffic: null))
       ]);
@@ -769,7 +769,7 @@ void main() {
       return h;
     }, size: _tall, languages: MacPoolLanguage.values);
     _screen('b2-detail-settled', (t, b, l) async {
-      const id = 'MP-261210-5X2A';
+      const id = '584e89d8-81a2-4439-abac-709ef47c1d79';
       final h = await _detail(t, b, l, [
         _machine(id, hub: rdHubJson(on: false, giftGb: 100, traffic: null))
       ]);
@@ -783,7 +783,7 @@ void main() {
       return h;
     }, size: _tall);
     _screen('b2-detail-settled-off', (t, b, l) async {
-      const id = 'MP-261218-8K2F';
+      const id = '167532d5-5f78-41bb-a418-7a3a2223ec5a';
       final h = await _detail(t, b, l, [
         _machine(id, hub: rdHubJson(traffic: traffic(62.8, 100)))
       ]);
@@ -797,7 +797,7 @@ void main() {
       return h;
     }, size: _tall, languages: MacPoolLanguage.values);
     _screen('b2-detail-changed-elsewhere', (t, b, l) async {
-      const id = 'MP-261210-5X2A';
+      const id = '584e89d8-81a2-4439-abac-709ef47c1d79';
       final hub = rdHubJson(on: false, giftGb: 100, traffic: null);
       final h = await _detail(t, b, l, [_machine(id, hub: hub)]);
       h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
@@ -810,7 +810,7 @@ void main() {
       return h;
     }, size: _tall, languages: MacPoolLanguage.values);
     _screen('b2-detail-switch-failed', (t, b, l) async {
-      const id = 'MP-261125-7519';
+      const id = 'e45657b1-0168-4b1e-a099-aec74ff39a5e';
       final h = await _detail(t, b, l, [
         _machine(id, hub: rdHubJson(traffic: traffic(30, 100)))
       ]);
@@ -823,7 +823,7 @@ void main() {
     _screen(
         'b2-detail-grace',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261118-7518',
+              _machine('4b4bb90e-3fa5-4927-a322-a2567850571b',
                   state: 'grace',
                   expires: DateTime(2026, 12, 18, 18),
                   graceEnds: DateTime(2026, 12, 21, 18),
@@ -833,7 +833,7 @@ void main() {
     _screen(
         'b2-detail-on-hold',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261103-7517',
+              _machine('5419e895-db16-466b-a098-5ca4618edf41',
                   onHold: true,
                   holdReason: 'machine_unenrolled',
                   presence: null)
@@ -841,12 +841,12 @@ void main() {
         size: _tall,
         brightness: Brightness.values);
     _screen('b2-detail-moving',
-        (t, b, l) => _detail(t, b, l, [_machine('MP-261102-7522', moving: true)]),
+        (t, b, l) => _detail(t, b, l, [_machine('5596fdaa-ec28-460f-adbb-d6b61951a157', moving: true)]),
         size: _tall);
     _screen(
         'b2-detail-queued',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261218-7523',
+              _machine('289ca190-af7b-4e5e-a0f4-80bc0c9b6e3e',
                   state: 'queued',
                   noTerm: true,
                   withAccess: false,
@@ -857,7 +857,7 @@ void main() {
     _screen(
         'b2-detail-ended',
         (t, b, l) => _detail(t, b, l, [
-              _machine('MP-261001-7525',
+              _machine('1731d9fc-dd30-4641-a3af-7845289899b5',
                   state: 'ended',
                   expires: DateTime(2026, 11, 30, 18),
                   graceEnds: DateTime(2026, 12, 3, 18),
@@ -908,26 +908,26 @@ void main() {
     _screen(
         'b3-on-gift',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261210-5X2A',
+            _machine('584e89d8-81a2-4439-abac-709ef47c1d79',
                 hub: rdHubJson(on: false, giftGb: 100, traffic: null))),
         brightness: Brightness.values,
         languages: MacPoolLanguage.values);
     _screen(
         'b3-on-remaining',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261210-5X2A',
+            _machine('584e89d8-81a2-4439-abac-709ef47c1d79',
                 hub: rdHubJson(on: false, traffic: traffic(62.8, 100)))));
     _screen(
         'b3-on-no-traffic',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261215-8R13',
+            _machine('a468b7f5-d775-4871-a632-581e43c51c89',
                 termUnit: 'week',
                 hub: rdHubJson(on: false, giftGb: 0, traffic: null))),
         languages: MacPoolLanguage.values);
     _screen(
         'b3-on-no-traffic-from',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261215-8R13',
+            _machine('a468b7f5-d775-4871-a632-581e43c51c89',
                 termUnit: 'week',
                 hub: rdHubJson(
                     on: false,
@@ -945,30 +945,30 @@ void main() {
             t,
             b,
             l,
-            _machine('MP-261215-8R13',
+            _machine('a468b7f5-d775-4871-a632-581e43c51c89',
                 termUnit: 'week',
                 hub: rdHubJson(on: false, giftGb: 0, traffic: null)),
             configure: (p) => p.json('GET /api/plans', plansJson(open: false))));
     _screen(
         'b3-on-unmetered',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261210-5X2A', hub: rdHubJson(on: false, traffic: null))));
+            _machine('584e89d8-81a2-4439-abac-709ef47c1d79', hub: rdHubJson(on: false, traffic: null))));
     _screen(
         'b3-off',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261218-8K2F', hub: rdHubJson(traffic: traffic(62.8, 100)))),
+            _machine('167532d5-5f78-41bb-a418-7a3a2223ec5a', hub: rdHubJson(traffic: traffic(62.8, 100)))),
         brightness: Brightness.values,
         languages: MacPoolLanguage.values);
     _screen(
         'b3-off-exhausted',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261201-7512',
+            _machine('f9200f54-d0e3-477d-ae6e-e7dd1fb35743',
                 hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
         languages: MacPoolLanguage.values);
     _screen(
         'b3-off-narrow',
         (t, b, l) => _dialog(t, b, l,
-            _machine('MP-261201-7512',
+            _machine('f9200f54-d0e3-477d-ae6e-e7dd1fb35743',
                 hub: rdHubJson(traffic: traffic(100, 100, exhausted: true)))),
         size: const Size(800, 600));
     // Could not connect (B4), the session ended (B11), device code (B9).
@@ -1047,7 +1047,7 @@ void main() {
         size: const Size(800, 600), brightness: Brightness.values);
     _screen('b9-list-entry', (t, b, l) => _signedIn(t, b, l, orders: [
           _machine(_sessionId, hub: rdHubJson(traffic: traffic(62.8, 100))),
-          _machine('MP-261208-3P7M',
+          _machine('c30c88b7-cf10-46ba-a438-01335e314ed9',
               zh: '标准版',
               en: 'Standard',
               hub: rdHubJson(traffic: traffic(95.9, 100))),

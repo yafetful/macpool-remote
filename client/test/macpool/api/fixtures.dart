@@ -54,7 +54,7 @@ Map<String, dynamic> accessJson() => {
     };
 
 Map<String, dynamic> orderJson({
-  String id = 'MP-TEST-0001',
+  String id = 'efd93e24-3850-47be-aeb0-baf5ea68002c',
   String state = 'active',
   bool onHold = false,
   String? holdReason,
@@ -88,7 +88,7 @@ Map<String, dynamic> orderJson({
 
 Map<String, dynamic> paymentJson({String state = 'pending'}) => {
       'id': 'pay-test-1',
-      'order_id': 'MP-TEST-0001',
+      'order_id': 'efd93e24-3850-47be-aeb0-baf5ea68002c',
       'purpose': 'rd_traffic',
       'state': state,
       'amount_cents': 590,

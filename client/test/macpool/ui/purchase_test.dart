@@ -18,7 +18,7 @@ import 'ui_harness.dart';
 
 const _zh = MacPoolStrings(MacPoolLanguage.zh);
 const _en = MacPoolStrings(MacPoolLanguage.en);
-const _id = 'MP-A';
+const _id = '74de2e37-b1cd-4698-a171-5f478452096f';
 const _create = 'POST /api/orders/$_id/rd-traffic';
 const _pay1 = 'GET /api/payments/pay-1';
 const _pay2 = 'GET /api/payments/pay-2';
@@ -117,19 +117,19 @@ void main() {
         'hidden when acceleration is off', (tester) async {
       final h = await _start(tester, orders: [
         _usedUp(),
-        _order(id: 'MP-B'),
-        _order(id: 'MP-C', hub: rdHubJson(on: false, traffic: null)),
+        _order(id: '56c88d21-4bc9-4977-a91c-a29210ac3b92'),
+        _order(id: '289f1509-e11d-4aa7-a5f1-33a144963ec4', hub: rdHubJson(on: false, traffic: null)),
       ]);
       final out = _btn(tester, 'macpool-buy-$_id');
       expect(out.kind, ButtonKind.primary);
       expect(out.onPressed, isNotNull);
       // Used up: "use another tool" moves next to it as a link.
       expect(_btn(tester, 'macpool-other-$_id').kind, ButtonKind.text);
-      final left = _btn(tester, 'macpool-buy-MP-B');
+      final left = _btn(tester, 'macpool-buy-56c88d21-4bc9-4977-a91c-a29210ac3b92');
       expect(left.kind, ButtonKind.text);
       expect(left.onPressed, isNotNull);
-      expect(_key('macpool-buy-MP-C'), findsNothing);
-      await _tap(tester, _key('macpool-buy-MP-B'));
+      expect(_key('macpool-buy-289f1509-e11d-4aa7-a5f1-33a144963ec4'), findsNothing);
+      await _tap(tester, _key('macpool-buy-56c88d21-4bc9-4977-a91c-a29210ac3b92'));
       expect(_key('macpool-buy-page'), findsOneWidget);
       // From the list, back goes to the list.
       expect(find.text(_zh[S.myMachines]), findsWidgets);
