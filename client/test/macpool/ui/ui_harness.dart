@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../api/fixtures.dart';
 import '../state/harness.dart';
 
-const kGib = 1024 * 1024 * 1024;
+/// 1 GB as the portal counts it (decimal).
+const kGb = 1000000000;
 
 String iso(DateTime t) => t.toUtc().toIso8601String();
 
@@ -69,8 +70,8 @@ Map<String, dynamic> uiOrder({
 Map<String, dynamic> traffic(double usedGb, double totalGb,
         {bool exhausted = false}) =>
     trafficJson(
-      total: (totalGb * kGib).round(),
-      used: (usedGb * kGib).round(),
+      total: (totalGb * kGb).round(),
+      used: (usedGb * kGb).round(),
       exhausted: exhausted,
     );
 
@@ -455,8 +456,8 @@ List<Map<String, dynamic>> sampleNotifications() => [
           ago: const Duration(minutes: 36),
           data: {
             'order_id': 'MP-A',
-            'used_bytes': 82 * kGib,
-            'total_bytes': 100 * kGib,
+            'used_bytes': 82 * kGb,
+            'total_bytes': 100 * kGb,
           }),
       notificationJson(3, 'invoice_paid',
           ago: const Duration(hours: 2), data: {'amount': 1}),

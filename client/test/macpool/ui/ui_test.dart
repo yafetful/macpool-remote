@@ -628,11 +628,45 @@ void main() {
       }
     });
 
-    test('traffic', () {
+    test('traffic: decimal units, rounded down', () {
       expect(formatBytes(0), '0.0 GB');
-      expect(formatBytes(860 * 1024 * 1024), '860 MB');
-      expect(formatBytes(107374182400), '100.0 GB');
-      expect(formatBytes((37.2 * kGib).round()), '37.2 GB');
+      expect(formatBytes(-5), '0.0 GB');
+      expect(formatBytes(860000000), '860 MB');
+      expect(formatBytes(100000000000), '100.0 GB');
+      // 100 GB with 62.8 GB used, as the portal sends and shows it.
+      expect(formatBytes(62800000000), '62.8 GB');
+      expect(formatBytes(100000000000 - 62800000000), '37.2 GB');
+      expect(formatBytes((37.2 * kGb).round()), '37.2 GB');
+      // The binary GiB and MiB are not whole decimal units.
+      expect(formatBytes(1024 * 1024 * 1024), '1.0 GB'); // 1.07 GB
+      expect(formatBytes(100 * 1024 * 1024 * 1024), '107.3 GB');
+      expect(formatBytes(860 * 1024 * 1024), '901 MB'); // 901.77 MB
+      // Never rounded up: what is left is not shown as more.
+      expect(formatBytes(37299999999), '37.2 GB');
+      expect(formatBytes(999999999), '999 MB');
+      expect(formatBytes(1999999), '1 MB');
+      // A little left is not shown as none.
+      expect(formatBytes(1), '<1 MB');
+      expect(formatBytes(999999), '<1 MB');
+      expect(formatBytes(1000000), '1 MB');
+    });
+
+    test('pack sizes: whole decimal GB', () {
+      expect(formatPackBytes(50000000000), '50 GB');
+      expect(wholeGb(50000000000), 50);
+      expect(formatPackBytes(100000000000), '100 GB');
+      expect(wholeGb(100000000000), 100);
+      // 50 GiB is whole in binary but not in decimal.
+      expect(wholeGb(50 * 1024 * 1024 * 1024), isNull);
+      expect(formatPackBytes(50 * 1024 * 1024 * 1024), '53.6 GB');
+      // 125 GB is whole in decimal but not in binary.
+      expect((125 * kGb) % (1024 * 1024 * 1024), isNot(0));
+      expect(wholeGb(125 * kGb), 125);
+      expect(formatPackBytes(125 * kGb), '125 GB');
+      expect(wholeGb(0), isNull);
+      expect(wholeGb(null), isNull);
+      expect(wholeGb(50000000001), isNull);
+      expect(formatPackBytes(50500000000), '50.5 GB');
     });
 
     test('dates and relative times', () {

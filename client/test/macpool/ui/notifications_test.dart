@@ -250,9 +250,9 @@ void main() {
         'order_id': 'MP-A',
         'by': 'operator',
         'gift_gb': 100,
-        'used_bytes': kGib,
-        'total_bytes': 2 * kGib,
-        'bytes': 50 * kGib,
+        'used_bytes': kGb,
+        'total_bytes': 2 * kGb,
+        'bytes': 50 * kGb,
         'expires_at': iso(now.add(const Duration(days: 2))),
         'device_name': 'Test-PC',
         'platform': 'Windows',
@@ -271,7 +271,7 @@ void main() {
     }
     final added = PortalNotification.fromJson(notificationJson(
         1, 'rd_traffic_added',
-        data: {'order_id': 'MP-A', 'bytes': 50 * kGib, 'by': 'purchase'}));
+        data: {'order_id': 'MP-A', 'bytes': 50 * kGb, 'by': 'purchase'}));
     expect(notificationText(_zh, added, now: now).body,
         'MP-A增加了 50 GB 加速流量。');
   });

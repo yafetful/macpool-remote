@@ -73,7 +73,7 @@ void main() {
           'purpose': 'rd_traffic',
           'amount_cents': 590,
           'currency': 'USD',
-          'rd_bytes': 53687091200,
+          'rd_bytes': 50000000000,
           'state': 'pending',
         },
       ));
@@ -94,12 +94,12 @@ void main() {
       expect(o.usableAccess!.username, 'test-user');
       expect(o.presence!.state, PresenceState.online);
       expect(o.rdHub!.available, isTrue);
-      expect(o.rdHub!.traffic!.remainingBytes, 106085692212);
+      expect(o.rdHub!.traffic!.remainingBytes, 98711509812);
       expect(o.rdHub!.traffic!.asOf, DateTime.utc(2026, 12, 19, 8, 30));
       expect(o.rdHub!.packs.map((p) => p.gb), [50, 100]);
       expect(o.rdHub!.currency, 'USD');
       expect(o.pendingPayment!.id, 'pay-test-1');
-      expect(o.pendingPayment!.rdBytes, 53687091200);
+      expect(o.pendingPayment!.rdBytes, 50000000000);
       expect(o.createdAt, DateTime.utc(2026, 12, 1));
     });
 
@@ -250,7 +250,7 @@ void main() {
       expect(p.method, PaymentMethod.card);
       expect(p.url, isNotNull);
       expect(p.amountCents, 590);
-      expect(p.rdBytes, 53687091200);
+      expect(p.rdBytes, 50000000000);
       expect(p.confirmedAt, isNull);
     });
 

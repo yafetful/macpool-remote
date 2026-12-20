@@ -59,15 +59,26 @@ String formatAgo(MacPoolStrings s, DateTime t, DateTime now) {
   return formatDate(s, t, now);
 }
 
-const _gib = 1024 * 1024 * 1024;
-const _mib = 1024 * 1024;
+/// Byte counts are decimal throughout the interface, as the relay meters
+/// them and the portal shows them: 1 GB is 1 000 000 000 bytes, 1 MB is
+/// 1 000 000 (the portal's client API document, section 5, item 8).
+const _gb = 1000000000;
+const _mb = 1000000;
 
-/// Traffic as the portal counts it: GB with one decimal, MB below 1 GB
-/// ("37.2 GB", "860 MB", "0.0 GB").
+/// Traffic as the portal counts it: GB with one decimal, whole MB below
+/// 1 GB ("37.2 GB", "860 MB", "0.0 GB").
+///
+/// Always rounded down (truncated), in integer arithmetic: a remaining
+/// balance is never shown as more than is left, and a used amount never as
+/// more than was counted. "0.0 GB" means nothing at all; a positive amount
+/// below 1 MB is "<1 MB", so a balance that still lets connections through
+/// is never shown as none.
 String formatBytes(int bytes) {
   if (bytes <= 0) return '0.0 GB';
-  if (bytes < _gib) return '${(bytes / _mib).round()} MB';
-  return '${(bytes / _gib).toStringAsFixed(1)} GB';
+  if (bytes < _mb) return '<1 MB';
+  if (bytes < _gb) return '${bytes ~/ _mb} MB';
+  final tenths = bytes ~/ (_gb ~/ 10);
+  return '${tenths ~/ 10}.${tenths % 10} GB';
 }
 
 /// An amount in integer minor units of [currency] ("US$11.90", "¥85.68",
@@ -89,12 +100,12 @@ String formatMoney(int cents, String currency) {
 /// A pack size: "50 GB" for whole GB (as packs are sold), else as
 /// [formatBytes].
 String formatPackBytes(int bytes) {
-  if (bytes > 0 && bytes % _gib == 0) return '${bytes ~/ _gib} GB';
+  if (bytes > 0 && bytes % _gb == 0) return '${bytes ~/ _gb} GB';
   return formatBytes(bytes);
 }
 
 /// Whole GB in [bytes], or null when it is not a whole number of GB.
 int? wholeGb(int? bytes) {
-  if (bytes == null || bytes <= 0 || bytes % _gib != 0) return null;
-  return bytes ~/ _gib;
+  if (bytes == null || bytes <= 0 || bytes % _gb != 0) return null;
+  return bytes ~/ _gb;
 }

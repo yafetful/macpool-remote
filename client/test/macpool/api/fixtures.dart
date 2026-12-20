@@ -32,7 +32,7 @@ Map<String, dynamic> rdHubJson({
     };
 
 Map<String, dynamic> trafficJson({
-  int total = 107374182400,
+  int total = 100000000000,
   int used = 1288490188,
   bool exhausted = false,
 }) =>
@@ -97,7 +97,7 @@ Map<String, dynamic> paymentJson({String state = 'pending'}) => {
       'charge_amount_cents': null,
       'charge_currency': null,
       'url': state == 'pending' ? 'https://checkout.example.com/test' : null,
-      'rd_bytes': 53687091200,
+      'rd_bytes': 50000000000,
       'created_at': '2026-12-19T08:30:00Z',
       'confirmed_at': null,
     };

@@ -115,6 +115,9 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    error), with "pay another way", "I have paid, check now" and "stop waiting". An unpaid
    payment found in the order is offered for continuing on the detail and the buy page. While
    the list is stale, buying says it waits for the connection.
+   Byte counts are decimal, as in the portal (1 GB = 1 000 000 000 bytes, 1 MB = 1 000 000;
+   `format.dart`): traffic is shown with one decimal in GB, or whole MB below 1 GB, always
+   rounded down; a positive amount below 1 MB is "<1 MB" and "0.0 GB" means none.
 7. `notifications_page.dart`: the notification list grouped by local day, unread marks, "mark
    all read", an unread filter, the stale note and failed marks. The kinds the portal's
    document lists are shown with their own text and, where the order is in the list, a link to

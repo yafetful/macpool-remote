@@ -61,13 +61,13 @@ Map<String, dynamic> _pending(
       'purpose': purpose,
       'amount_cents': 590,
       'currency': 'USD',
-      'rd_bytes': 53687091200,
+      'rd_bytes': 50000000000,
       ...extra,
     };
 
 Map<String, dynamic> _exhausted({Object? pendingPayment}) => orderJson(
       rdHub: rdHubJson(
-          traffic: trafficJson(used: 107374182400, exhausted: true)),
+          traffic: trafficJson(used: 100000000000, exhausted: true)),
       pendingPayment: pendingPayment,
     );
 
@@ -217,8 +217,8 @@ void main() {
           orderJson(
               rdHub: rdHubJson(
                   traffic: trafficJson(
-                      total: 107374182400 + 53687091200,
-                      used: 107374182400)))
+                      total: 100000000000 + 50000000000,
+                      used: 100000000000)))
         ]);
         final listReads = h.portal.count(_orders);
         h.elapse(const Duration(seconds: 5));
@@ -230,7 +230,7 @@ void main() {
         expect(done.machineWasCutOff, isTrue);
         expect(h.portal.count(_orders), listReads + 1);
         final traffic = h.machines().entry(_id)!.order.rdHub!.traffic!;
-        expect(traffic.totalBytes, 107374182400 + 53687091200);
+        expect(traffic.totalBytes, 100000000000 + 50000000000);
         expect(h.machines().entry(_id)!.view.status, MachineStatus.canConnect);
 
         h.elapse(const Duration(seconds: 30));
@@ -704,7 +704,7 @@ void main() {
         expect(p.phase, PurchasePhase.waiting);
         expect(p.method, PaymentMethod.alipay);
         expect(p.chargeAmountCents, 4250);
-        expect(p.rdBytes, 53687091200);
+        expect(p.rdBytes, 50000000000);
         expect(p.gb, isNull);
         expect(p.machineWasCutOff, isTrue);
         expect(h.opened, [Uri.parse(_checkout('pay-test-1'))]);

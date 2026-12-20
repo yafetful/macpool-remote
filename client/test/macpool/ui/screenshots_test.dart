@@ -297,7 +297,7 @@ Map<String, dynamic> _paymentJson(String id, String method,
       ..['id'] = id
       ..['order_id'] = _buyId
       ..['amount_cents'] = 1190
-      ..['rd_bytes'] = 100 * kGib
+      ..['rd_bytes'] = 100 * kGb
       ..['method'] = method
       ..['charge_amount_cents'] = charge
       ..['charge_currency'] = charge == null ? null : 'CNY'
@@ -369,8 +369,8 @@ void _notificationsConfig(FakePortal p) {
         ago: const Duration(minutes: 36),
         data: {
           'order_id': 'MP-261208-3P7M',
-          'used_bytes': (95.9 * kGib).round(),
-          'total_bytes': 100 * kGib,
+          'used_bytes': (95.9 * kGb).round(),
+          'total_bytes': 100 * kGb,
         }),
     notificationJson(3, 'order_expiring',
         ago: const Duration(hours: 2),
@@ -387,7 +387,7 @@ void _notificationsConfig(FakePortal p) {
         ago: const Duration(hours: 22),
         data: {
           'order_id': 'MP-261201-7512',
-          'bytes': 100 * kGib,
+          'bytes': 100 * kGb,
           'by': 'purchase'
         }),
     notificationJson(7, 'invoice_paid',
@@ -935,7 +935,7 @@ void main() {
               'purpose': 'rd_traffic',
               'amount_cents': 1190,
               'currency': 'USD',
-              'rd_bytes': 100 * kGib,
+              'rd_bytes': 100 * kGb,
             })),
         languages: MacPoolLanguage.values);
     _screen('b5-detail-unpaid', (t, b, l) async {
@@ -946,7 +946,7 @@ void main() {
           'purpose': 'rd_traffic',
           'amount_cents': 1190,
           'currency': 'USD',
-          'rd_bytes': 100 * kGib,
+          'rd_bytes': 100 * kGb,
         })
       ]);
       return h;

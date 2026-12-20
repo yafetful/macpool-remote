@@ -359,7 +359,7 @@ void main() {
         'purpose': 'rd_traffic',
         'amount_cents': 1190,
         'currency': 'USD',
-        'rd_bytes': 100 * kGib,
+        'rd_bytes': 100 * kGb,
       };
       final h = await _start(tester, orders: [_order(pending: pending)]);
       await _tap(tester, _key('macpool-details-$_id'));
@@ -379,7 +379,7 @@ void main() {
       h.portal.json(
           _pay1,
           _payment()
-            ..['rd_bytes'] = 100 * kGib
+            ..['rd_bytes'] = 100 * kGb
             ..['amount_cents'] = 1190);
       await _tap(tester, _key('macpool-buy-resume'));
       expect(h.portal.count(_pay1), 1);
@@ -398,7 +398,7 @@ void main() {
         'purpose': 'rd_traffic',
         'amount_cents': 1190,
         'currency': 'USD',
-        'rd_bytes': 100 * kGib,
+        'rd_bytes': 100 * kGb,
         'method': 'alipay',
         'charge_amount_cents': 8568,
         'charge_currency': 'CNY',
