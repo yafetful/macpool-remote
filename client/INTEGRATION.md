@@ -654,6 +654,49 @@ and the pubspec edit in `rebrand_client.py`); keep them in step.
 5. Generate the bridge as before (`src/flutter_ffi.rs` is unchanged).
 6. Windows: decide between the installer (needed for links) and the portable exe.
 
+## Results of the first real builds (2026-12-20)
+
+Test builds of this branch (macOS arm64 with an ad hoc signature, run from the build folder;
+Windows x86_64 run from the runner's Release folder, not installed), pointed at a test portal with
+simulated machines plus one order that carries a real Mac's connection details. Three builds were
+made that day; the session-outcome screens and the device-code entry (sections 9 and 10) are in the
+last one and have **not** been exercised yet.
+
+Verified on macOS:
+
+1. Builds with the workflow's Flutter 3.44.9; `rebrand.py --check` reports nothing pending;
+   `flutter analyze` of `lib/macpool` there: no errors. The app starts, shows sign-in; the title
+   area and system buttons were reported as correct by a person at the screen.
+2. Sign-in through the browser completes; the window comes back after "Allow"; the machine list
+   shows the portal's orders.
+3. Keychain: two generic-password items with service `io.macpool.remote` (token, machine access)
+   exist after sign-in; the non-secret cache file contains the orders without any access data and
+   no token; after the fix in this branch the cache file is created `0600`.
+4. One-click connection to the real Mac through the relay, twice: no password prompt. A fresh peer
+   record written by that session has an empty `password`. (A record left by an older 1.5.5 build
+   in which "remember password" had been ticked keeps its saved password; 2.0 does not clear it.)
+5. Controller only: the log shows the NAT test and no registration with the ID server.
+6. Token invalidated on the portal while the app was running: the app returned to sign-in and
+   removed both keychain items and the cached list.
+7. An ad hoc signed rebuild is a different code identity: reading the items of the previous build
+   makes macOS ask for the login keychain password. Expected for unsigned test builds; it must be
+   checked that a Developer ID signed build can read the items of the previous signed build
+   without a prompt (checklist item 3).
+
+Verified on Windows:
+
+1. Builds; the runner's file version is 2.0.0+74; the packed exe still carries 1.5.5 in its name
+   and outer file version (the packer takes Cargo's version).
+2. Starts, shows sign-in; sign-in through the browser completes by polling; the machine list
+   renders (seen by a person at the screen).
+3. `%APPDATA%\MacPool\MacPool Remote\macpool\secrets\` holds two `.secret` files that are not
+   readable text; `cache.json` holds no access data and no token.
+
+Not verified in a real build so far: everything in sections 9 and 10; links on an installed Windows
+build; connecting and the peer record on Windows; staying signed in across a restart (macOS: the
+restart happened with a rebuilt binary, see item 7; Windows: not observed); buying traffic;
+closing/reopening the main window; a signed and notarized macOS build.
+
 ## First-run checklist
 
 macOS (Apple silicon, signed with the Developer ID, notarized):
