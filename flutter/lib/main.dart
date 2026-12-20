@@ -26,6 +26,7 @@ import 'package:window_manager/window_manager.dart';
 import 'common.dart';
 import 'consts.dart';
 import 'mobile/pages/home_page.dart';
+import 'macpool/host/mobile_host_home.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/platform_model.dart';
@@ -39,7 +40,8 @@ Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
 
-  debugPrint("launch args: $args");
+  // MacPool Remote: a session window's arguments carry the session password.
+  debugPrint("launch args: ${args.isEmpty ? '' : args.first}");
   kBootArgs = List.from(args);
 
   if (!isDesktop) {
@@ -505,7 +507,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               ? const DesktopTabPage()
               : isWeb
                   ? WebHomePage()
-                  : HomePage(),
+                  // MacPool Remote: the MacPool home instead of RustDesk's mobile home
+                  // (connection, address book, screen sharing and settings tabs).
+                  : const MacPoolMobileHostHome(),
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,

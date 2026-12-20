@@ -6,18 +6,25 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- MacPool Remote: controller only. Kept: network, the wake lock of a session, the
+         microphone for a voice call from the session's toolbar. Removed: what only the
+         screen-sharing side used (its foreground service and notification, the battery
+         and overlay-window permissions, start on boot). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <!-- MacPool Remote: merged in by the QR scanner library for upstream's server-config
+         scan (settings and connection page), which the 2.0 app does not show. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
 
     <queries>
         <intent>
@@ -31,10 +38,14 @@
         android:icon="@mipmap/ic_launcher"
         android:label="MacPool Remote"
         android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/macpool_data_extraction_rules"
         android:supportsRtl="true">
 
+        <!-- MacPool Remote: controller only, not in the app (it started the screen-sharing service on boot). -->
         <receiver
             android:name=".BootReceiver"
+            tools:node="remove"
             android:enabled="true"
             android:exported="true">
             <intent-filter android:priority="1000">
@@ -45,8 +56,10 @@
             </intent-filter>
         </receiver>
 
+        <!-- MacPool Remote: controller only, not in the app (the accessibility service that lets a remote controller drive this phone). -->
         <service
             android:name=".InputService"
+            tools:node="remove"
             android:enabled="true"
             android:exported="false"
             android:label="MacPool Remote Input"
@@ -65,7 +78,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|navigation"
             android:exported="true"
             android:hardwareAccelerated="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -88,8 +101,10 @@
             android:excludeFromRecents="true"
             android:theme="@style/Transparent" />
 
+        <!-- MacPool Remote: controller only, not in the app (screen capture and incoming connections, with their notification). -->
         <service
             android:name=".MainService"
+            tools:node="remove"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse|mediaProjection|microphone">
@@ -98,8 +113,10 @@
                 android:value="@string/foreground_service_special_use_subtype" />
         </service>
 
+        <!-- MacPool Remote: controller only, not in the app (the overlay button shown while the screen is shared). -->
         <service
             android:name=".FloatingWindowService"
+            tools:node="remove"
             android:enabled="true" />
 
         <!--
