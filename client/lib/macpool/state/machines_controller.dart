@@ -53,11 +53,18 @@ enum AccelerationPhase {
   requesting,
 
   /// Accepted; reading the order every [kRdHubSettlePollInterval] until
-  /// `rd_hub.settled`.
+  /// `rd_hub.on` is the position asked for and `rd_hub.settled` is true.
   waiting,
 
-  /// `rd_hub.settled` is true.
+  /// The order read back has `rd_hub.on` equal to the position asked for
+  /// and `rd_hub.settled` true.
   settled,
+
+  /// The order read back has `rd_hub.on` different from the position asked
+  /// for: it was changed elsewhere meanwhile (support, or the customer on
+  /// the web). Not a success; waiting stopped and the list shows the order
+  /// as read.
+  changedElsewhere,
 
   /// Not settled within [kRdHubSettleTimeout]. The portal keeps retrying on
   /// its own; the list shows the state as it goes on.
@@ -201,6 +208,9 @@ class AccelerationProgress {
 
 enum AccelerationOutcome {
   settled,
+
+  /// See [AccelerationPhase.changedElsewhere].
+  changedElsewhere,
   timedOut,
   failed,
 
@@ -561,8 +571,11 @@ class MachinesController extends ChangeNotifier {
   // Acceleration
 
   /// Switches acceleration of [orderId] on or off, then reads the order
-  /// every [kRdHubSettlePollInterval] until `rd_hub.settled`, for at most
-  /// [kRdHubSettleTimeout]. Progress is in [acceleration]. Switching
+  /// every [kRdHubSettlePollInterval] until `rd_hub.on` equals [on] and
+  /// `rd_hub.settled` is true, for at most [kRdHubSettleTimeout]. If a read
+  /// has `rd_hub.on` different from [on], waiting stops with
+  /// [AccelerationOutcome.changedElsewhere] (document section 7.4, item 2).
+  /// Progress is in [acceleration]. Switching
   /// restarts RustDesk on the Mac and drops a running session: the UI must
   /// warn before calling this.
   Future<AccelerationResult> setAcceleration(String orderId, bool on) async {
@@ -677,7 +690,16 @@ class MachinesController extends ChangeNotifier {
     sw.polling = false;
     if (!_switchCurrent(orderId, sw)) return;
     _replaceOrder(order);
-    if (order.rdHub?.settled ?? false) {
+    final hub = order.rdHub;
+    final target = _progress[orderId]!.targetOn;
+    // Right after the 202 the order already has the new `on`, with
+    // `settled` computed for it; a different `on` means it was changed
+    // elsewhere meanwhile. Without `rd_hub`, keep waiting.
+    if (hub != null && hub.on != target) {
+      _finishSwitch(orderId, sw, phase: AccelerationPhase.changedElsewhere);
+      return;
+    }
+    if (hub != null && hub.settled) {
       _finishSwitch(orderId, sw, phase: AccelerationPhase.settled);
       return;
     }
@@ -702,6 +724,8 @@ class MachinesController extends ChangeNotifier {
         clearLastPollError: phase != AccelerationPhase.timedOut);
     final outcome = switch (phase) {
       AccelerationPhase.settled => AccelerationOutcome.settled,
+      AccelerationPhase.changedElsewhere =>
+        AccelerationOutcome.changedElsewhere,
       AccelerationPhase.timedOut => AccelerationOutcome.timedOut,
       _ => AccelerationOutcome.failed,
     };

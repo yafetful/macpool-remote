@@ -553,6 +553,29 @@ void main() {
         size: const Size(1100, 2800),
         brightness: Brightness.values,
         languages: MacPoolLanguage.values);
+    _screen('b1-machines-switch-results', (t, b, l) async {
+      // Switched off and settled; switched on but changed elsewhere.
+      const off = 'MP-261218-8K2F';
+      const elsewhere = 'MP-261210-5X2A';
+      final offHub = rdHubJson(on: false, traffic: traffic(62.8, 100));
+      final elsewhereHub = rdHubJson(on: false, giftGb: 100, traffic: null);
+      final h = await _signedIn(t, b, l, orders: [
+        _machine(off, hub: rdHubJson(traffic: traffic(62.8, 100))),
+        _machine(elsewhere, zh: '标准版', en: 'Standard', hub: elsewhereHub),
+      ]);
+      h.portal.json('POST /api/orders/$off/rd-hub',
+          {'order_id': off, 'on': false}, 202);
+      h.portal.json('GET /api/orders/$off', _machine(off, hub: offHub));
+      h.machines.setAcceleration(off, false).ignore();
+      h.portal.json('POST /api/orders/$elsewhere/rd-hub',
+          {'order_id': elsewhere, 'on': true}, 202);
+      h.portal.json('GET /api/orders/$elsewhere',
+          _machine(elsewhere, zh: '标准版', en: 'Standard', hub: elsewhereHub));
+      h.machines.setAcceleration(elsewhere, true).ignore();
+      await UiHarness.settle(t);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, languages: MacPoolLanguage.values);
     _screen('b1-machines-stale', (t, b, l) async {
       final h = await _signedIn(t, b, l);
       h.portal.on('GET /api/orders', networkDown);
@@ -692,6 +715,33 @@ void main() {
       await h.elapse(t, const Duration(seconds: 5));
       return h;
     }, size: _tall);
+    _screen('b2-detail-settled-off', (t, b, l) async {
+      const id = 'MP-261218-8K2F';
+      final h = await _detail(t, b, l, [
+        _machine(id, hub: rdHubJson(traffic: traffic(62.8, 100)))
+      ]);
+      h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': false},
+          202);
+      h.portal.json('GET /api/orders/$id',
+          _machine(id, hub: rdHubJson(on: false, traffic: traffic(62.8, 100))));
+      h.machines.setAcceleration(id, false).ignore();
+      await UiHarness.settle(t);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, size: _tall, languages: MacPoolLanguage.values);
+    _screen('b2-detail-changed-elsewhere', (t, b, l) async {
+      const id = 'MP-261210-5X2A';
+      final hub = rdHubJson(on: false, giftGb: 100, traffic: null);
+      final h = await _detail(t, b, l, [_machine(id, hub: hub)]);
+      h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
+          202);
+      // Switched off again elsewhere before the first read.
+      h.portal.json('GET /api/orders/$id', _machine(id, hub: hub));
+      h.machines.setAcceleration(id, true).ignore();
+      await UiHarness.settle(t);
+      await h.elapse(t, const Duration(seconds: 5));
+      return h;
+    }, size: _tall, languages: MacPoolLanguage.values);
     _screen('b2-detail-switch-failed', (t, b, l) async {
       const id = 'MP-261125-7519';
       final h = await _detail(t, b, l, [
@@ -806,6 +856,21 @@ void main() {
             _machine('MP-261215-8R13',
                 termUnit: 'week',
                 hub: rdHubJson(on: false, giftGb: 0, traffic: null))),
+        languages: MacPoolLanguage.values);
+    _screen(
+        'b3-on-no-traffic-from',
+        (t, b, l) => _dialog(t, b, l,
+            _machine('MP-261215-8R13',
+                termUnit: 'week',
+                hub: rdHubJson(
+                    on: false,
+                    giftGb: 0,
+                    traffic: null,
+                    packs: const [],
+                    packsOnSale: const [
+                      {'gb': 50, 'cents': 590},
+                      {'gb': 100, 'cents': 1190},
+                    ]))),
         languages: MacPoolLanguage.values);
     _screen(
         'b3-on-cannot-buy',

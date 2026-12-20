@@ -467,7 +467,7 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
               'item': pending.rdBytes == null
                   ? s[S.buyTitle]
                   : formatPackBytes(pending.rdBytes!),
-              'amount': formatMoney(pending.amountCents, pending.currency),
+              'amount': pendingAmountText(pending),
             })),
             const SizedBox(height: 4),
             Wrap(
@@ -809,6 +809,11 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
             icon: MacPoolIcons.circleCheck,
             actions: [dismiss],
             child: Text(p.targetOn ? s[S.settledOn] : s[S.settledOff])),
+        AccelerationPhase.changedElsewhere => MpNote(
+            tone: Tone.neutral,
+            icon: MacPoolIcons.info,
+            actions: [dismiss],
+            child: Text(s[S.switchChangedElsewhere])),
       };
       children.add(KeyedSubtree(
           key: const ValueKey('macpool-detail-progress'), child: line));

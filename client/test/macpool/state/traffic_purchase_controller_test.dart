@@ -51,13 +51,18 @@ Map<String, dynamic> _payment({
       ..['url'] = state == 'pending' ? _checkout(id) : null
       ..['confirmed_at'] = state == 'confirmed' ? '2026-12-19T08:31:00Z' : null;
 
-Map<String, dynamic> _pending({String purpose = 'rd_traffic'}) => {
+/// Without [extra], as an older portal sent it (the first six fields).
+Map<String, dynamic> _pending(
+        {String purpose = 'rd_traffic',
+        Map<String, dynamic> extra = const {}}) =>
+    {
       'id': 'pay-test-1',
       'url': _checkout('pay-test-1'),
       'purpose': purpose,
       'amount_cents': 590,
       'currency': 'USD',
       'rd_bytes': 53687091200,
+      ...extra,
     };
 
 Map<String, dynamic> _exhausted({Object? pendingPayment}) => orderJson(
@@ -721,10 +726,54 @@ void main() {
         expect(r.outcome, PurchaseStartOutcome.waiting);
         final p = c.purchase(_id)!;
         expect(p.lastCheckError!.kind, ApiFailureKind.network);
+        // An older portal: the method is not known until the payment is read.
+        expect(p.method, isNull);
+        expect(p.chargeAmountCents, isNull);
         expect(h.opened, [Uri.parse(_checkout('pay-test-1'))]);
         h.portal.json(_pay1, _payment(state: 'confirmed'));
         h.elapse(const Duration(seconds: 5));
         expect(c.purchase(_id)!.phase, PurchasePhase.confirmed);
+      });
+    });
+
+    test('method and charged amount come with pending_payment', () {
+      withHarness((h) {
+        final c = _signedIn(h, orders: [
+          _exhausted(
+              pendingPayment: _pending(extra: {
+            'method': 'alipay',
+            'charge_amount_cents': 4250,
+            'charge_currency': 'CNY',
+          }))
+        ]);
+        // Known before the payment could be read (portal unreachable).
+        h.portal.on(_pay1, networkDown);
+        expect(h.run(() => c.resume(_id)).outcome,
+            PurchaseStartOutcome.waiting);
+        final p = c.purchase(_id)!;
+        expect(p.lastCheckError!.kind, ApiFailureKind.network);
+        expect(p.method, PaymentMethod.alipay);
+        expect((p.amountCents, p.currency), (590, 'USD'));
+        expect((p.chargeAmountCents, p.chargeCurrency), (4250, 'CNY'));
+        expect(h.opened, [Uri.parse(_checkout('pay-test-1'))]);
+      });
+      withHarness((h) {
+        final c = _signedIn(h, orders: [
+          _exhausted(
+              pendingPayment: _pending(extra: {
+            'method': 'card',
+            'charge_amount_cents': null,
+            'charge_currency': null,
+          }))
+        ]);
+        // While the read is still in flight.
+        h.portal.on(_pay1, (_) => Completer<http.Response>().future);
+        c.resume(_id).ignore();
+        h.flush();
+        final p = c.purchase(_id)!;
+        expect(p.checking, isTrue);
+        expect(p.method, PaymentMethod.card);
+        expect(p.chargeAmountCents, isNull);
       });
     });
 

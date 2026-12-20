@@ -11,6 +11,8 @@ Map<String, dynamic> rdHubJson({
   int? giftGb,
   Object? traffic = const _Default(),
   List<Map<String, dynamic>>? packs,
+  // Left out unless given: an older portal did not send it.
+  List<Map<String, dynamic>>? packsOnSale,
 }) =>
     {
       'available': available,
@@ -25,6 +27,7 @@ Map<String, dynamic> rdHubJson({
             {'gb': 50, 'cents': 590},
             {'gb': 100, 'cents': 1190},
           ],
+      if (packsOnSale != null) 'packs_on_sale': packsOnSale,
       'currency': 'USD',
     };
 

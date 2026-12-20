@@ -23,6 +23,13 @@ import 'macos_keychain.dart';
 import 'rustdesk_bridge.dart';
 import 'windows_dpapi.dart';
 
+/// Timeout of every request this app sends to the portal (the API layer's
+/// default is 30 seconds). Most requests are the periodic refresh of the
+/// machine list; while the portal is unreachable, each failed attempt
+/// waits this long before the list is marked stale and the backoff starts,
+/// so it is kept short.
+const kMacPoolRequestTimeout = Duration(seconds: 15);
+
 /// The directory for MacPool's own files: `<app support>/macpool`
 /// (macOS: ~/Library/Application Support/io.macpool.remote/macpool;
 /// Windows: %APPDATA%\MacPool\MacPool Remote\macpool, from the exe's
@@ -78,6 +85,7 @@ class MacPoolHost {
         system: systemNameFor(os),
         arch: archFor(Abi.current()),
       ),
+      timeout: kMacPoolRequestTimeout,
     );
     final cache = platformCacheStore();
     final storage =

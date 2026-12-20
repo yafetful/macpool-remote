@@ -315,6 +315,7 @@ class RdHub {
     required this.giftGb,
     required this.traffic,
     required this.packs,
+    this.packsOnSale,
     required this.currency,
   });
 
@@ -341,10 +342,20 @@ class RdHub {
   /// Null: never switched on, or this site does not meter traffic.
   final RdTraffic? traffic;
 
-  /// Traffic packs for sale, smallest first. Empty: none for sale now.
+  /// Traffic packs this order can buy now, smallest first. Empty: none on
+  /// sale, or none can be bought now (acceleration off, grace period, ...).
+  /// Ordering uses only these.
   final List<RdPack> packs;
 
-  /// Currency of the [packs] prices. Never null from the portal; read
+  /// `packs_on_sale`: the packs on sale at this site, whether or not this
+  /// order can buy now (also listed while acceleration is off or in the
+  /// grace period). Empty: none on sale, or the site does not meter traffic.
+  /// Only for telling, before switching on, whether packs can be bought
+  /// afterwards and at what price; never for ordering. Null when the portal
+  /// did not send the field (an older portal).
+  final List<RdPack>? packsOnSale;
+
+  /// Currency of the [packs] and [packsOnSale] prices. Never null from the portal; read
   /// leniently as nullable so an odd value cannot hide the whole order.
   final String? currency;
 
@@ -352,6 +363,7 @@ class RdHub {
     final json = asJsonMap(value, 'rd_hub');
     final refusal = json['refusal'];
     final traffic = optMap(json, 'traffic');
+    final onSale = json['packs_on_sale'];
     return RdHub(
       available: reqBool(json, 'available'),
       on: reqBool(json, 'on'),
@@ -363,6 +375,11 @@ class RdHub {
       packs: asJsonList(json['packs'], '"packs"')
           .map(RdPack.fromJson)
           .toList(growable: false),
+      packsOnSale: onSale == null
+          ? null
+          : asJsonList(onSale, '"packs_on_sale"')
+              .map(RdPack.fromJson)
+              .toList(growable: false),
       currency: optString(json, 'currency'),
     );
   }

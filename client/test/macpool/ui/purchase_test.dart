@@ -389,6 +389,28 @@ void main() {
       expect(find.text('100 GB 远程桌面加速流量'), findsOneWidget);
       await h.tearDown(tester);
     });
+
+    testWidgets('an unpaid Alipay payment shows the amount actually charged',
+        (tester) async {
+      final pending = {
+        'id': 'pay-1',
+        'url': _checkout('pay-1'),
+        'purpose': 'rd_traffic',
+        'amount_cents': 1190,
+        'currency': 'USD',
+        'rd_bytes': 100 * kGib,
+        'method': 'alipay',
+        'charge_amount_cents': 8568,
+        'charge_currency': 'CNY',
+      };
+      final h = await _start(tester, orders: [_order(pending: pending)]);
+      await _tap(tester, _key('macpool-details-$_id'));
+      expect(
+          find.text(_zh.f(S.unpaidNoteShort,
+              {'item': '100 GB', 'amount': formatMoney(8568, 'CNY')})),
+          findsOneWidget);
+      await h.tearDown(tester);
+    });
   });
 
   group('waiting for the payment (B6)', () {

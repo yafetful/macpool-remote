@@ -486,6 +486,43 @@ void main() {
         expect(m.entry('MP-TEST-0002')!.view.toggleEnabled, isFalse);
       }, secrets: secrets, cache: cache);
     });
+
+    test('packs_on_sale and the pending payment fields survive the cache', () {
+      Order roundTrip(Map<String, dynamic> json) =>
+          Order.fromJson(jsonDecode(jsonEncode(
+              orderToCacheJson(Order.fromJson(json)))));
+      final o = roundTrip(orderJson(
+        rdHub: rdHubJson(
+            on: false, packs: [], packsOnSale: [{'gb': 50, 'cents': 590}]),
+        pendingPayment: {
+          'id': 'pay-test-1',
+          'url': null,
+          'purpose': 'rd_traffic',
+          'amount_cents': 590,
+          'currency': 'USD',
+          'rd_bytes': 50000000000,
+          'method': 'alipay',
+          'charge_amount_cents': 4248,
+          'charge_currency': 'CNY',
+        },
+      ));
+      expect(o.rdHub!.packsOnSale!.map((p) => (p.gb, p.cents)), [(50, 590)]);
+      expect(o.pendingPayment!.method, PaymentMethod.alipay);
+      expect(o.pendingPayment!.chargeAmountCents, 4248);
+      expect(o.pendingPayment!.chargeCurrency, 'CNY');
+
+      // Absent fields stay absent.
+      final old = roundTrip(orderJson(pendingPayment: {
+        'id': 'pay-test-1',
+        'url': null,
+        'purpose': 'rd_traffic',
+        'amount_cents': 590,
+        'currency': 'USD',
+        'rd_bytes': 50000000000,
+      }));
+      expect(old.rdHub!.packsOnSale, isNull);
+      expect(old.pendingPayment!.method, isNull);
+    });
   });
 
   group('acceleration', () {
@@ -541,6 +578,97 @@ void main() {
         expect(jsonDecode(h.portal.of(_switchRoute).single.body), {'on': false});
         expect(result!.outcome, AccelerationOutcome.settled);
         expect(m.entry(_id)!.view.status, MachineStatus.accelerationOff);
+      });
+    });
+
+    test('switch off: not finished until settled for the new position', () {
+      withHarness((h) {
+        final m = _signedIn(h);
+        h.portal.json(_switchRoute, {'order_id': _id, 'on': false}, 202);
+        // Right after the 202 the order has the new `on`, not yet settled.
+        h.portal.json(_orderRoute,
+            orderJson(rdHub: rdHubJson(on: false, settled: false)));
+        AccelerationResult? result;
+        m.setAcceleration(_id, false).then((r) => result = r);
+        h.elapse(const Duration(seconds: 5));
+        expect(result, isNull);
+        expect(m.acceleration(_id)!.phase, AccelerationPhase.waiting);
+        expect(m.entry(_id)!.view.status, MachineStatus.switchingOff);
+        h.elapse(const Duration(seconds: 5));
+        expect(result, isNull);
+
+        h.portal.json(_orderRoute, orderJson(rdHub: rdHubJson(on: false)));
+        h.elapse(const Duration(seconds: 5));
+        expect(result!.outcome, AccelerationOutcome.settled);
+        expect(m.acceleration(_id)!.phase, AccelerationPhase.settled);
+        expect(h.portal.count(_orderRoute), 3);
+      });
+    });
+
+    test('settled at the first read: finished at once', () {
+      withHarness((h) {
+        // The Mac was still on the relay (switched off and on again before
+        // it moved away): the first read is already settled.
+        final m = _signedIn(h, orders: offOrder());
+        h.portal.json(_switchRoute, {'order_id': _id, 'on': true}, 202);
+        h.portal.json(_orderRoute, orderJson());
+        AccelerationResult? result;
+        m.setAcceleration(_id, true).then((r) => result = r);
+        h.elapse(const Duration(seconds: 5));
+        expect(result!.outcome, AccelerationOutcome.settled);
+        expect(h.portal.count(_orderRoute), 1);
+        expect(m.entry(_id)!.view.status, MachineStatus.canConnect);
+      });
+    });
+
+    test('on flipped back elsewhere while waiting: not a success', () {
+      withHarness((h) {
+        final m = _signedIn(h, orders: offOrder());
+        h.portal.json(_switchRoute, {'order_id': _id, 'on': true}, 202);
+        h.portal.json(
+            _orderRoute, orderJson(rdHub: rdHubJson(on: true, settled: false)));
+        AccelerationResult? result;
+        m.setAcceleration(_id, true).then((r) => result = r);
+        h.elapse(const Duration(seconds: 5));
+        expect(m.acceleration(_id)!.phase, AccelerationPhase.waiting);
+
+        // Support switched it off again; settled for that position.
+        h.portal.json(_orderRoute, orderJson(rdHub: rdHubJson(on: false)));
+        h.elapse(const Duration(seconds: 5));
+        expect(result!.outcome, AccelerationOutcome.changedElsewhere);
+        final p = m.acceleration(_id)!;
+        expect(p.phase, AccelerationPhase.changedElsewhere);
+        expect(p.inProgress, isFalse);
+        expect(p.targetOn, isTrue);
+        // The order as read is shown.
+        expect(m.entry(_id)!.order.rdHub!.on, isFalse);
+        expect(m.entry(_id)!.view.status, MachineStatus.accelerationOff);
+        // Waiting has stopped.
+        h.elapse(const Duration(minutes: 1));
+        expect(h.portal.count(_orderRoute), 2);
+
+        m.dismissAcceleration(_id);
+        expect(m.acceleration(_id), isNull);
+      });
+    });
+
+    test('on different at the first read, even if not settled', () {
+      withHarness((h) {
+        final m = _signedIn(h);
+        h.portal.json(_switchRoute, {'order_id': _id, 'on': false}, 202);
+        h.portal.json(
+            _orderRoute, orderJson(rdHub: rdHubJson(on: true, settled: false)));
+        AccelerationResult? result;
+        m.setAcceleration(_id, false).then((r) => result = r);
+        h.elapse(const Duration(seconds: 5));
+        expect(result!.outcome, AccelerationOutcome.changedElsewhere);
+        expect(m.entry(_id)!.view.status, MachineStatus.switchingOn);
+        // A new switch may be started afterwards.
+        h.portal.json(_orderRoute, orderJson(rdHub: rdHubJson(on: false)));
+        AccelerationResult? again;
+        m.setAcceleration(_id, false).then((r) => again = r);
+        h.elapse(const Duration(seconds: 5));
+        expect(again!.outcome, AccelerationOutcome.settled);
       });
     });
 

@@ -479,6 +479,31 @@ void main() {
           texts: [_zh[S.dlgNoTraffic]]);
     });
 
+    testWidgets('turning on without traffic: packs on sale, from the lowest',
+        (tester) async {
+      await variant(tester,
+          hub: rdHubJson(on: false, giftGb: 0, traffic: null, packs: [],
+              packsOnSale: [
+                {'gb': 100, 'cents': 1190},
+                {'gb': 50, 'cents': 590},
+              ]),
+          expected: AccelerationConfirmKind.onNoTraffic,
+          texts: [
+            _zh.f(S.dlgNoTrafficFrom, {'price': formatMoney(590, 'USD')})
+          ]);
+    });
+
+    testWidgets('turning on without traffic: nothing on sale at this site',
+        (tester) async {
+      // Payments are open and the order is not in grace: packs_on_sale
+      // alone decides.
+      await variant(tester,
+          hub: rdHubJson(
+              on: false, giftGb: 0, traffic: null, packs: [], packsOnSale: []),
+          expected: AccelerationConfirmKind.onNoTrafficCannotBuy,
+          texts: [_zh[S.dlgNoTrafficNoBuy]]);
+    });
+
     testWidgets('turning on without traffic while payments are closed',
         (tester) async {
       await variant(tester,
@@ -567,6 +592,37 @@ void main() {
               of: _key('macpool-detail-progress'),
               matching: find.bySemanticsLabel(_zh[S.dismiss])));
       expect(find.text(_zh[S.settledOn]), findsNothing);
+      await h.tearDown(tester);
+    });
+
+    testWidgets('changed elsewhere while waiting: shown as read, neutrally',
+        (tester) async {
+      await useWindow(tester, const Size(1100, 2400));
+      const id = 'MP-A';
+      final h = await signedIn(tester, orders: [
+        uiOrder(id: id, hub: rdHubJson(on: false, giftGb: 100, traffic: null)),
+      ]);
+      h.portal.json('POST /api/orders/$id/rd-hub', {'order_id': id, 'on': true},
+          202);
+      // Support switched it off again before the first read.
+      h.portal.json('GET /api/orders/$id',
+          uiOrder(id: id, hub: rdHubJson(on: false, giftGb: 100, traffic: null)));
+      await _open(tester, id);
+      await tester.tap(_key('macpool-detail-turn-on-$id'));
+      await _dialogAnimation(tester);
+      await tester.tap(_key('macpool-accel-confirm'));
+      await _dialogAnimation(tester);
+      await UiHarness.settle(tester);
+      await h.elapse(tester, kRdHubSettlePollInterval);
+      expect(
+          find.descendant(
+              of: _key('macpool-detail-progress'),
+              matching: find.text(_zh[S.switchChangedElsewhere])),
+          findsOneWidget);
+      expect(find.text(_zh[S.settledOn]), findsNothing);
+      final sw = tester.widget<MpSwitch>(_key('macpool-detail-accel-$id'));
+      expect(sw.value, isFalse);
+      expect(sw.onChanged, isNotNull);
       await h.tearDown(tester);
     });
 

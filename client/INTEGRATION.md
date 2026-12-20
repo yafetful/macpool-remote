@@ -370,6 +370,13 @@ window for outgoing-only clients (`restoreWindowPosition`, `common.dart`) [read]
   its 2560-byte limit per entry, which the connection details of many machines could exceed.
 - Non-secret cache: `FileCacheStore` (`host/file_stores.dart`): one JSON file
   `<app support>/macpool/cache.json`, written through a temporary file and a rename.
+- File permissions: on macOS (and Linux) the cache file, and the secret files and their
+  directory where `EncryptedFileSecretStore` is used, are made owner-only (files 0600, the
+  directory 0700) with `chmod` through `dart:ffi` (`host/owner_only.dart`). The temporary file
+  is narrowed before anything is written to it, and an existing file with wider permissions is
+  narrowed when it is next read or written (a real Mac had `cache.json` at 0644). Windows is
+  unchanged. Tested on the Linux host (`file_stores_test.dart`); on macOS
+  [not verified].
 - `<app support>` is `path_provider`'s `getApplicationSupportDirectory()` (a direct dependency).
 
 The file stores are tested with a fake cipher (`test/macpool/host/file_stores_test.dart`). The

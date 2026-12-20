@@ -42,9 +42,9 @@ enum AccelerationConfirmKind {
 
 /// The confirmation for switching [order]'s acceleration to [on].
 ///
-/// [canBuy]: a pack could be paid for now (payment methods exist and the
-/// order is not in its grace period). `packs` cannot tell: it is empty
-/// whenever acceleration is off.
+/// [canBuy]: a pack could be bought after switching on (see
+/// [canBuyTrafficFor]). `packs` cannot tell: it is empty whenever
+/// acceleration is off.
 AccelerationConfirmKind accelerationConfirmOf(Order order,
     {required bool on, required bool canBuy}) {
   final hub = order.rdHub;
@@ -71,12 +71,26 @@ AccelerationConfirmKind accelerationConfirmOf(Order order,
       : AccelerationConfirmKind.onNoTrafficCannotBuy;
 }
 
-/// Whether a traffic pack for [entry] could be paid for now, as far as the
-/// client can tell: payment methods exist, and the order is not in its
-/// grace period (the portal refuses packs then: `order_in_grace`).
+/// Whether a traffic pack for [entry] could be bought after switching
+/// acceleration on, as far as the client can tell before switching
+/// (document section 7.3, note 4): packs are on sale at this site
+/// (`rd_hub.packs_on_sale` not empty), payment methods exist
+/// (`ordering_open`), and the order is not in its grace period (the portal
+/// refuses packs then: `order_in_grace`). When the portal did not send
+/// `packs_on_sale` (an older portal), only the last two are checked.
 bool canBuyTrafficFor(MachinesController machines, MachineEntry entry) =>
+    (entry.order.rdHub?.packsOnSale?.isNotEmpty ?? true) &&
     machines.paymentMethodsForEntry(entry).isNotEmpty &&
     entry.order.state != OrderState.grace;
+
+/// The cheapest pack of `rd_hub.packs_on_sale`, for "packs start at ...";
+/// null when the portal sent none (or no currency).
+RdPack? cheapestPackOnSale(Order order) {
+  final hub = order.rdHub;
+  final onSale = hub?.packsOnSale;
+  if (hub?.currency == null || onSale == null || onSale.isEmpty) return null;
+  return onSale.reduce((a, b) => b.cents < a.cents ? b : a);
+}
 
 /// Text for a failed switch.
 String accelerationErrorText(MacPoolStrings s, AccelerationError? e) =>
@@ -178,7 +192,12 @@ class AccelerationDialog extends StatelessWidget {
             ),
           AccelerationConfirmKind.onNoTraffic => (
               Tone.warning,
-              s[S.dlgNoTraffic]
+              switch (cheapestPackOnSale(order)) {
+                final RdPack p => s.f(S.dlgNoTrafficFrom, {
+                    'price': formatMoney(p.cents, order.rdHub!.currency!)
+                  }),
+                null => s[S.dlgNoTraffic],
+              }
             ),
           AccelerationConfirmKind.onNoTrafficCannotBuy => (
               Tone.warning,

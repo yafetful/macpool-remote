@@ -45,7 +45,10 @@ them in it:
    good read and the kind of failure, and retries with backoff (5 seconds doubling up to 60). The
    last good list is shown, stale, at the next start. Each order comes with the API layer's
    `MachineView`. `setAcceleration()` switches acceleration and polls the order every 5 seconds
-   until `rd_hub.settled`, for at most 10 minutes, with typed errors for the documented codes.
+   until `rd_hub.on` equals the requested position and `rd_hub.settled` is true, for at most 10
+   minutes, with typed errors for the documented codes. If a read has `on` different from the
+   request (changed elsewhere meanwhile: support, or the customer on the web), it stops waiting
+   with the outcome `changedElsewhere`, not a success; the list shows the order as read.
 5. `TrafficPurchaseController`: buying traffic packs, as a separate object that reads the machine
    list and the payment options from `MachinesController` and asks it to refresh. `offerFor()`
    gives an order's packs, the payment methods, the estimated Alipay amount (marked as an
@@ -55,7 +58,8 @@ them in it:
    Buying again for the same order replaces the unpaid payment; only the new one is followed
    (the earlier one is read once first, so a payment that went through meanwhile is not paid
    twice). On confirmation the list is read again. `resume()` follows an order's unpaid
-   `pending_payment` again without creating a new one; `cancel()` only stops waiting locally
+   `pending_payment` again without creating a new one (its `method` and charged amount, when the
+   portal sends them, are shown at once; the payment is still read once for its state); `cancel()` only stops waiting locally
    (the portal has no call to cancel a payment). Failed reads never end a wait. Amounts stay
    integer minor units with their currency.
 6. `NotificationsController`: the notification list, read when the panel opens (`load()`) and
@@ -96,7 +100,10 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    traffic, "use another tool" with UU Remote and official RustDesk, the Mac's login, the rental
    facts, and the portal pages for everything that stays on the web, with the typed failures
    of `PortalLinks`), `acceleration.dart` (the confirmation before switching acceleration;
-   which variant is shown comes from the order's `rd_hub` only).
+   which variant is shown comes from the order's `rd_hub`, and whether traffic can be bought
+   after switching on from `rd_hub.packs_on_sale` (not empty), `ordering_open` and the order not
+   being in grace; the lowest price on sale is shown when buying will be possible; an older
+   portal without `packs_on_sale` is judged by the other two).
 6. `traffic_purchase.dart`: buying traffic and waiting for the payment, one page per order.
    What can be bought comes from `TrafficPurchaseController.offerFor()` only (packs and prices
    from the order, integer cents, card and Alipay as offered, the Alipay amount marked as an
@@ -171,10 +178,15 @@ edits to RustDesk's files. Of the host files only `host_app.dart` (through `rust
 4. `foreground.dart`: the main window's focus, minimise and close as the machine list's active
    flag.
 5. `file_stores.dart`, `macos_keychain.dart`, `windows_dpapi.dart`: the storage: login keychain
-   (macOS) and DPAPI-encrypted files (Windows) for secrets, a JSON file for the cache. No new
-   package: `dart:ffi` with the `ffi` and `win32` packages the app already depends on.
+   (macOS) and DPAPI-encrypted files (Windows) for secrets, a JSON file for the cache. On macOS
+   and Linux the files are made owner-only (0600, the secret directory 0700), also when they
+   already existed with wider permissions (`owner_only.dart`, `chmod` through `dart:ffi`); no
+   change on Windows. No new package: `dart:ffi` with the `ffi` and `win32` packages the app
+   already depends on.
 6. `title_bar.dart`: the window's drag area and (Windows) window buttons over the home.
-7. `host_app.dart`, `host_home.dart`: the process-wide state and the widget.
+7. `host_app.dart`, `host_home.dart`: the process-wide state and the widget. The API client is
+   built with a 15-second request timeout (`kMacPoolRequestTimeout`; the API layer's default
+   stays 30), so that while the portal is unreachable a failed refresh is noticed sooner.
 
 ## Layout
 

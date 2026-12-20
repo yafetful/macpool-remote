@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_hbb/macpool/host/file_stores.dart';
+import 'package:flutter_hbb/macpool/host/owner_only.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -125,6 +126,60 @@ void main() {
       await s.write('macpool.token', 'fake-token-123');
       expect(s.toString(), isNot(contains('fake')));
     });
+  });
+
+  group('owner-only permissions (macOS, Linux)', () {
+    final posix = Platform.isMacOS || Platform.isLinux;
+    int mode(String path) => FileStat.statSync(path).mode & 0x1ff;
+    const wide = 0x1a4; // 0644
+    const wideDir = 0x1ed; // 0755
+
+    test('chmod is available here', () {
+      expect(ownerOnlyModesApply, isTrue);
+    }, skip: posix ? false : 'POSIX only');
+
+    test('the cache file is created 0600', () async {
+      final f = File('${tmp.path}/sub/cache.json');
+      await FileCacheStore(() async => f).write('k', 'v');
+      expect(mode(f.path), kOwnerOnlyFileMode);
+    }, skip: posix ? false : 'POSIX only');
+
+    test('an existing cache file with wider permissions is narrowed',
+        () async {
+      final f = File('${tmp.path}/cache.json');
+      await f.writeAsString(jsonEncode({'k': 'v'}));
+      expect(restrictToOwner(f.path, wide), isTrue);
+      expect(mode(f.path), wide);
+      // Reading alone narrows it.
+      expect(await FileCacheStore(() async => f).read('k'), 'v');
+      expect(mode(f.path), kOwnerOnlyFileMode);
+      // And so does a write (through the temporary file).
+      restrictToOwner(f.path, wide);
+      await FileCacheStore(() async => f).write('k', 'w');
+      expect(mode(f.path), kOwnerOnlyFileMode);
+    }, skip: posix ? false : 'POSIX only');
+
+    test('secret files 0600, their directory 0700, also when they existed',
+        () async {
+      final dir = Directory('${tmp.path}/secrets');
+      final s = EncryptedFileSecretStore(() async => dir, _FakeCipher());
+      await s.write('macpool.token', 'fake-token-123');
+      final file = '${dir.path}/macpool.token.secret';
+      expect(mode(dir.path), kOwnerOnlyDirectoryMode);
+      expect(mode(file), kOwnerOnlyFileMode);
+
+      restrictToOwner(dir.path, wideDir);
+      restrictToOwner(file, wide);
+      expect(await s.read('macpool.token'), 'fake-token-123');
+      expect(mode(dir.path), kOwnerOnlyDirectoryMode);
+      expect(mode(file), kOwnerOnlyFileMode);
+
+      restrictToOwner(dir.path, wideDir);
+      restrictToOwner(file, wide);
+      await s.write('macpool.token', 'fake-token-456');
+      expect(mode(dir.path), kOwnerOnlyDirectoryMode);
+      expect(mode(file), kOwnerOnlyFileMode);
+    }, skip: posix ? false : 'POSIX only');
   });
 
   test('MacPoolStorage on the file stores keeps the token secret', () async {

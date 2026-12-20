@@ -57,6 +57,12 @@ Map<String, Object?> _rdHubToJson(RdHub hub) => {
       'packs': [
         for (final p in hub.packs) {'gb': p.gb, 'cents': p.cents},
       ],
+      // Left out when the portal did not send it, so that it reads back as
+      // absent.
+      if (hub.packsOnSale != null)
+        'packs_on_sale': [
+          for (final p in hub.packsOnSale!) {'gb': p.gb, 'cents': p.cents},
+        ],
       'currency': hub.currency,
     };
 
@@ -67,6 +73,9 @@ Map<String, Object?> _pendingToJson(PendingPayment p) => {
       'amount_cents': p.amountCents,
       'currency': p.currency,
       'rd_bytes': p.rdBytes,
+      if (p.method != null) 'method': p.method!.wire,
+      'charge_amount_cents': p.chargeAmountCents,
+      'charge_currency': p.chargeCurrency,
     };
 
 /// Secret: store only in a [SecretStore].

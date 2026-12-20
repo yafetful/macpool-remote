@@ -386,6 +386,9 @@ class MachineCard extends StatelessWidget {
               p.targetOn ? s[S.settledOnShort] : s[S.settledOffShort],
               color: t.success,
               trailing: _dismiss(context)));
+        case AccelerationPhase.changedElsewhere:
+          lines.add(line(MacPoolIcons.info, s[S.switchChangedElsewhere],
+              color: t.textSecondary, trailing: _dismiss(context)));
       }
     }
 

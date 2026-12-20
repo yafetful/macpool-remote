@@ -118,6 +118,16 @@ String? purchaseSize(PurchaseProgress p) {
   return bytes == null ? null : formatPackBytes(bytes);
 }
 
+/// The amount of an unpaid payment: what is actually charged when
+/// `pending_payment` says so (Alipay), else the price.
+String pendingAmountText(PendingPayment p) {
+  final charge = p.chargeAmountCents;
+  final chargeCurrency = p.chargeCurrency;
+  return charge != null && chargeCurrency != null
+      ? formatMoney(charge, chargeCurrency)
+      : formatMoney(p.amountCents, p.currency);
+}
+
 /// The pack of a purchase in GB, when it is a whole number.
 int? purchaseGb(PurchaseProgress p) => p.gb ?? wholeGb(p.rdBytes);
 
@@ -331,7 +341,7 @@ class _TrafficPurchasePageState extends State<TrafficPurchasePage> {
                 'item': pending.rdBytes == null
                     ? s[S.buyTitle]
                     : formatPackBytes(pending.rdBytes!),
-                'amount': formatMoney(pending.amountCents, pending.currency),
+                'amount': pendingAmountText(pending),
               })),
               const SizedBox(height: 4),
               Wrap(

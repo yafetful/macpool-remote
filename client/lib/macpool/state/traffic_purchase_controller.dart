@@ -793,8 +793,14 @@ class TrafficPurchaseController extends ChangeNotifier {
       machineWasCutOff: machines.entry(orderId)?.view.status ==
           MachineStatus.trafficExhausted,
       paymentId: pending.id,
+      // `method` and the charged amount come with `pending_payment` (document
+      // section 5, item 5), so they are known before the payment is read;
+      // an older portal leaves them out, and the read below fills them in.
+      method: pending.method == PaymentMethod.other ? null : pending.method,
       amountCents: pending.amountCents,
       currency: pending.currency,
+      chargeAmountCents: pending.chargeAmountCents,
+      chargeCurrency: pending.chargeCurrency,
       rdBytes: pending.rdBytes,
       url: pending.url,
       checking: true,

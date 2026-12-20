@@ -103,6 +103,73 @@ void main() {
       expect(o.createdAt, DateTime.utc(2026, 12, 1));
     });
 
+    test('rd_hub.packs_on_sale: read when sent, null when absent', () {
+      final hub = Order.fromJson(orderJson(
+              rdHub: rdHubJson(on: false, packs: [], packsOnSale: [
+        {'gb': 50, 'cents': 590},
+        {'gb': 100, 'cents': 1190},
+      ])))
+          .rdHub!;
+      expect(hub.packs, isEmpty);
+      expect(hub.packsOnSale!.map((p) => (p.gb, p.cents)),
+          [(50, 590), (100, 1190)]);
+      expect(
+          Order.fromJson(orderJson(rdHub: rdHubJson(packsOnSale: [])))
+              .rdHub!
+              .packsOnSale,
+          isEmpty);
+      expect(Order.fromJson(orderJson()).rdHub!.packsOnSale, isNull);
+      final explicitNull = orderJson();
+      (explicitNull['rd_hub'] as Map)['packs_on_sale'] = null;
+      expect(Order.fromJson(explicitNull).rdHub!.packsOnSale, isNull);
+    });
+
+    test('pending_payment: method and charged amount, when sent', () {
+      Map<String, dynamic> pending([Map<String, dynamic> extra = const {}]) =>
+          {
+            'id': 'pay-test-1',
+            'url': 'https://checkout.example.com/test',
+            'purpose': 'rd_traffic',
+            'amount_cents': 590,
+            'currency': 'USD',
+            'rd_bytes': 50000000000,
+            ...extra,
+          };
+      final alipay = Order.fromJson(orderJson(
+              pendingPayment: pending({
+        'method': 'alipay',
+        'charge_amount_cents': 4248,
+        'charge_currency': 'CNY',
+      })))
+          .pendingPayment!;
+      expect(alipay.method, PaymentMethod.alipay);
+      expect(alipay.chargeAmountCents, 4248);
+      expect(alipay.chargeCurrency, 'CNY');
+
+      final card = Order.fromJson(orderJson(
+              pendingPayment: pending({
+        'method': 'card',
+        'charge_amount_cents': null,
+        'charge_currency': null,
+      })))
+          .pendingPayment!;
+      expect(card.method, PaymentMethod.card);
+      expect(card.chargeAmountCents, isNull);
+      expect(card.chargeCurrency, isNull);
+
+      // An older portal: the six fields only.
+      final old = Order.fromJson(orderJson(pendingPayment: pending()))
+          .pendingPayment!;
+      expect(old.method, isNull);
+      expect(old.chargeAmountCents, isNull);
+      expect(old.chargeCurrency, isNull);
+      expect(
+          Order.fromJson(orderJson(pendingPayment: pending({'method': 'wire'})))
+              .pendingPayment!
+              .method,
+          PaymentMethod.other);
+    });
+
     test('unknown enum values map to other and never throw', () {
       final json = orderJson(
         state: 'brand_new_state',

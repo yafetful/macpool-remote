@@ -114,9 +114,12 @@ class PendingPayment {
     required this.amountCents,
     required this.currency,
     required this.rdBytes,
+    this.method,
+    this.chargeAmountCents,
+    this.chargeCurrency,
   });
 
-  // Exactly these six fields are promised. `url` is nullable; `rd_bytes` is
+  // Exactly these nine fields are promised. `url` is nullable; `rd_bytes` is
   // never null from the portal but read leniently as nullable. For the
   // current state, read the payment.
   final String id;
@@ -125,6 +128,15 @@ class PendingPayment {
   final int amountCents;
   final String currency;
   final int? rdBytes;
+
+  /// `card` or `alipay`. Null when the portal did not send it (an older
+  /// portal); then read the payment to know.
+  final PaymentMethod? method;
+
+  /// With Alipay: the amount actually charged, as [Payment.chargeAmountCents]
+  /// and [Payment.chargeCurrency]. Otherwise null.
+  final int? chargeAmountCents;
+  final String? chargeCurrency;
 
   factory PendingPayment.fromJson(Object? value) {
     final json = asJsonMap(value, 'pending_payment');
@@ -135,6 +147,11 @@ class PendingPayment {
       amountCents: reqInt(json, 'amount_cents'),
       currency: reqString(json, 'currency'),
       rdBytes: optInt(json, 'rd_bytes'),
+      method: json['method'] == null
+          ? null
+          : PaymentMethod.fromWire(json['method']),
+      chargeAmountCents: optInt(json, 'charge_amount_cents'),
+      chargeCurrency: optString(json, 'charge_currency'),
     );
   }
 
