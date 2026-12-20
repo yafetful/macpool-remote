@@ -39,7 +39,8 @@ Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
 
-  debugPrint("launch args: $args");
+  // MacPool Remote: a session window's arguments carry the session password.
+  debugPrint("launch args: ${args.isEmpty ? '' : args.first}");
   kBootArgs = List.from(args);
 
   if (!isDesktop) {

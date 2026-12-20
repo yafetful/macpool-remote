@@ -18,6 +18,7 @@ import '../../models/model.dart';
 import '../../models/input_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
+import '../../macpool/host/session_report.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
@@ -653,6 +654,12 @@ class _RemotePageState extends State<RemotePage>
   @override
   Future<void> dispose() async {
     final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
+    // MacPool Remote: the session's tab is gone for good (false: it moved to another
+    // window); tell the main window (macpool/host/session_report.dart).
+    if (closeSession) {
+      MacPoolSessionReport.closed(widget.id,
+          connected: _ffi.ffiModel.pi.isSet.isTrue);
+    }
 
     // https://github.com/flutter/flutter/issues/64935
     if (isMacOS) {

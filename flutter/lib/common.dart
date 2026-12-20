@@ -22,6 +22,7 @@ import 'package:get/get.dart';
 import 'package:get/get_rx/src/rx_workers/utils/debouncer.dart';
 import 'package:provider/provider.dart';
 import 'package:uni_links/uni_links.dart';
+import 'package:flutter_hbb/macpool/host/links.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -2256,6 +2257,12 @@ setEnvTerminalAdmin() {
 
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+  // MacPool Remote: macpoolremote:// links only bring the window up and re-check the
+  // sign-in or payment (macpool/host/links.dart); RustDesk's own link actions are not
+  // offered. false: at start-up the main window is shown, not kept hidden.
+  if (MacPoolLinks.intercept(cmdArgs: cmdArgs, uri: uri, uriString: uriString)) {
+    return false;
+  }
   List<String>? args;
   if (cmdArgs != null && cmdArgs.isNotEmpty) {
     args = cmdArgs;
