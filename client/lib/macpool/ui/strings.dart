@@ -74,6 +74,9 @@ enum S {
   navNotifications,
   navHelp,
   navSettings,
+
+  /// The phone's third tab: account, settings and about.
+  navMe,
   signOut,
   signingOut,
   accountMenu,
@@ -599,6 +602,7 @@ const Map<S, String> _zh = {
   S.navNotifications: '通知',
   S.navHelp: '帮助',
   S.navSettings: '设置',
+  S.navMe: '我的',
   S.signOut: '退出登录',
   S.signingOut: '正在退出…',
   S.accountMenu: '账号菜单',
@@ -1106,6 +1110,7 @@ const Map<S, String> _en = {
   S.navNotifications: 'Inbox',
   S.navHelp: 'Help',
   S.navSettings: 'Settings',
+  S.navMe: 'Me',
   S.signOut: 'Sign out',
   S.signingOut: 'Signing out…',
   S.accountMenu: 'Account menu',

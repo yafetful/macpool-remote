@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart'
-    show InputDecoration, Material, MaterialType, TextField, showGeneralDialog;
+    show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
-import 'acceleration.dart' show MacPoolScopes;
+import 'dialog_frame.dart';
 import 'icons.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -14,7 +14,7 @@ import 'widgets.dart';
 // ID, opened from a quiet entry under the machine list. Only the ID is
 // asked for here; RustDesk's own password box asks for the password in the
 // session window. The design's recent devices and file transfer are not
-// offered.
+// offered. On a phone the same form is a page of its own (asPage).
 
 /// What the host provides for connecting with a device code.
 class DeviceCodeEntry {
@@ -50,33 +50,33 @@ String deviceCodeProblemText(MacPoolStrings s, DeviceCodeProblem p) =>
 /// cancelled.
 Future<String?> showDeviceCodeDialog(
     BuildContext context, DeviceCodeEntry entry) {
-  final s = context.s;
-  return showGeneralDialog<String>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: s[S.cancel],
-    barrierColor: context.mp.overlay,
-    transitionDuration: MacPoolMetrics.duration2,
-    pageBuilder: (dialogContext, _, __) => MacPoolScopes.carry(
-      from: context,
-      child: DeviceCodeDialog(entry: entry),
-    ),
-    transitionBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(
-          parent: animation, curve: MacPoolMetrics.easeStandard),
-      child: child,
-    ),
-  );
+  return showMpDialog<String>(
+      context, (context) => DeviceCodeDialog(entry: entry));
 }
 
-/// The dialog (`.dialog.codebox`). Pops the accepted ID.
+/// The dialog (`.dialog.codebox`). Pops the accepted ID, or, with
+/// [onResult], hands it there.
 class DeviceCodeDialog extends StatefulWidget {
-  const DeviceCodeDialog({super.key, required this.entry, this.initial});
+  const DeviceCodeDialog({
+    super.key,
+    required this.entry,
+    this.initial,
+    this.asPage = false,
+    this.onResult,
+  });
 
   final DeviceCodeEntry entry;
 
   /// Prefilled text (screenshots).
   final String? initial;
+
+  /// Laid out as the body of a page (a phone): no card, no close button,
+  /// no cancel (the page's back does that), the button across the width.
+  final bool asPage;
+
+  /// Receives the accepted ID (null: cancelled). Null: the dialog's route
+  /// is popped with it.
+  final ValueChanged<String?>? onResult;
 
   @override
   State<DeviceCodeDialog> createState() => _DeviceCodeDialogState();
@@ -94,6 +94,15 @@ class _DeviceCodeDialogState extends State<DeviceCodeDialog> {
     super.dispose();
   }
 
+  void _finish(String? id) {
+    final done = widget.onResult;
+    if (done != null) {
+      done(id);
+    } else {
+      Navigator.of(context).pop(id);
+    }
+  }
+
   void _submit() {
     final check = checkDeviceCode(_controller.text);
     if (!check.ok) {
@@ -101,7 +110,7 @@ class _DeviceCodeDialogState extends State<DeviceCodeDialog> {
       _focus.requestFocus();
       return;
     }
-    Navigator.of(context).pop(check.id);
+    _finish(check.id);
   }
 
   @override
@@ -146,96 +155,86 @@ class _DeviceCodeDialogState extends State<DeviceCodeDialog> {
         ),
       ),
     );
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Semantics(
-            scopesRoute: true,
-            namesRoute: true,
-            explicitChildNodes: true,
-            label: title,
-            child: Container(
-              key: const ValueKey('macpool-code-dialog'),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: t.raise,
-                borderRadius: BorderRadius.circular(MacPoolMetrics.radiusXl),
-                boxShadow: t.elevDialog,
-              ),
-              child: DefaultTextStyle(
-                style: text.callout,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Semantics(
-                              header: true,
-                              child: Text(title, style: text.title3)),
-                        ),
-                        MpIconButton(
-                          key: const ValueKey('macpool-code-close'),
-                          icon: MacPoolIcons.x,
-                          label: s[S.close],
-                          color: t.textSecondary,
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(s[S.codeIntro],
-                        style: text.callout.copyWith(color: t.textSecondary)),
-                    const SizedBox(height: 16),
-                    Text(s[S.deviceCode],
-                        style: text.footnote.copyWith(
-                            color: t.text,
-                            fontWeight: MacPoolMetrics.weightSemibold)),
-                    const SizedBox(height: 6),
-                    Semantics(
-                      textField: true,
-                      label: s[S.deviceCode],
-                      child: field,
-                    ),
-                    if (problem != null) ...[
-                      const SizedBox(height: 6),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(deviceCodeProblemText(s, problem),
-                            key: const ValueKey('macpool-code-problem'),
-                            style: text.footnote.copyWith(color: t.danger)),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        MpButton(
-                          key: const ValueKey('macpool-code-cancel'),
-                          kind: ButtonKind.secondary,
-                          label: s[S.cancel],
-                          minWidth: 88,
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        MpButton(
-                          key: const ValueKey('macpool-code-connect'),
-                          label: s[S.connect],
-                          icon: MacPoolIcons.monitorUp,
-                          minWidth: 88,
-                          onPressed: _submit,
-                        ),
-                      ],
-                    ),
-                  ],
+    final form = <Widget>[
+      Text(s[S.codeIntro],
+          style: text.callout.copyWith(color: t.textSecondary)),
+      const SizedBox(height: 16),
+      Text(s[S.deviceCode],
+          style: text.footnote.copyWith(
+              color: t.text, fontWeight: MacPoolMetrics.weightSemibold)),
+      const SizedBox(height: 6),
+      Semantics(
+        textField: true,
+        label: s[S.deviceCode],
+        child: field,
+      ),
+      if (problem != null) ...[
+        const SizedBox(height: 6),
+        Semantics(
+          liveRegion: true,
+          child: Text(deviceCodeProblemText(s, problem),
+              key: const ValueKey('macpool-code-problem'),
+              style: text.footnote.copyWith(color: t.danger)),
+        ),
+      ],
+      const SizedBox(height: 24),
+    ];
+    final connect = MpButton(
+      key: const ValueKey('macpool-code-connect'),
+      label: s[S.connect],
+      icon: MacPoolIcons.monitorUp,
+      minWidth: 88,
+      size: widget.asPage ? ButtonSize.large : ButtonSize.normal,
+      expand: widget.asPage,
+      onPressed: _submit,
+    );
+    if (widget.asPage) {
+      return Column(
+        key: const ValueKey('macpool-code-page'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [...form, connect],
+      );
+    }
+    return MpDialogSurface(
+      label: title,
+      maxWidth: 440,
+      surfaceKey: const ValueKey('macpool-code-dialog'),
+      child: DefaultTextStyle(
+        style: text.callout,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                      header: true, child: Text(title, style: text.title3)),
                 ),
-              ),
+                MpIconButton(
+                  key: const ValueKey('macpool-code-close'),
+                  icon: MacPoolIcons.x,
+                  label: s[S.close],
+                  color: t.textSecondary,
+                  onPressed: () => _finish(null),
+                ),
+              ],
             ),
-          ),
+            const SizedBox(height: 8),
+            ...form,
+            MpDialogActions(
+              children: [
+                MpButton(
+                  key: const ValueKey('macpool-code-cancel'),
+                  kind: ButtonKind.secondary,
+                  label: s[S.cancel],
+                  minWidth: 88,
+                  onPressed: () => _finish(null),
+                ),
+                connect,
+              ],
+            ),
+          ],
         ),
       ),
     );

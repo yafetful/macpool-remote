@@ -6,6 +6,7 @@ import 'acceleration.dart';
 import 'art.dart';
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'traffic_purchase.dart';
@@ -23,6 +24,77 @@ const kExpiringSoon = Duration(hours: 48);
 
 /// Remaining traffic below this share of the total: "running low".
 const kLowTrafficShare = 0.2;
+
+/// The main action of a machine (the card's right side, the phone's action
+/// bar on the detail page).
+enum MachinePrimaryAction {
+  /// Nothing.
+  none,
+
+  /// "Connect" ([MachineStatus.canConnect]).
+  connect,
+
+  /// "Connect", greyed out: the machine is there but cannot be reached now
+  /// (moving, on hold, reconfiguring, no connection details).
+  connectDisabled,
+
+  /// "Buy data": the traffic is used up and buying is possible.
+  buy,
+
+  /// "Use another tool".
+  otherTool,
+}
+
+/// What a machine's controls offer, from its [MachineView] and its "Buy
+/// data" entry only.
+@immutable
+class MachineActions {
+  const MachineActions({
+    required this.primary,
+    this.buyLink = false,
+    this.otherToolLink = false,
+  });
+
+  final MachinePrimaryAction primary;
+
+  /// "Buy data" as a quiet link (traffic remains, buying possible).
+  final bool buyLink;
+
+  /// "Use another tool" as a quiet link next to "Buy data" as the main
+  /// action.
+  final bool otherToolLink;
+}
+
+/// The controls of [entry]. [buy]: its "Buy data" entry ([buyEntryOf]),
+/// null when there is no way to buy.
+MachineActions machineActionsOf(MachineEntry entry, BuyEntry? buy) {
+  final view = entry.view;
+  final canBuy = buy?.enabled ?? false;
+  final emphasised = canBuy && buy!.emphasised;
+  var primary = switch (view.status) {
+    MachineStatus.canConnect => MachinePrimaryAction.connect,
+    MachineStatus.moving ||
+    MachineStatus.onHold ||
+    MachineStatus.reconfiguring ||
+    MachineStatus.noAccess =>
+      MachinePrimaryAction.connectDisabled,
+    _ => MachinePrimaryAction.none,
+  };
+  var otherLink = false;
+  if (emphasised) {
+    primary = MachinePrimaryAction.buy;
+    otherLink = view.otherTools != OtherTools.none;
+  }
+  if (primary == MachinePrimaryAction.none &&
+      view.otherTools != OtherTools.none) {
+    primary = MachinePrimaryAction.otherTool;
+  }
+  return MachineActions(
+    primary: primary,
+    buyLink: canBuy && !emphasised,
+    otherToolLink: otherLink,
+  );
+}
 
 class MachineCard extends StatelessWidget {
   const MachineCard({
@@ -88,13 +160,15 @@ class MachineCard extends StatelessWidget {
 
     final flow = _flow(context);
     final controls = _controls(context);
+    final phone = context.mpLayout.phone;
 
-    return Semantics(
+    Widget card = Semantics(
       container: true,
       label: _name(s),
       child: Container(
         key: ValueKey('macpool-machine-${order.id}'),
-        padding: const EdgeInsets.all(20),
+        // The design's `.android .machine`: 16 on a phone.
+        padding: EdgeInsets.all(phone ? 16 : 20),
         decoration: BoxDecoration(
           color: t.surface,
           borderRadius: BorderRadius.circular(MacPoolMetrics.radiusLg),
@@ -118,6 +192,16 @@ class MachineCard extends StatelessWidget {
         ),
       ),
     );
+    // A phone: a tap on the card outside its controls opens the details.
+    final open = onOpenDetails;
+    if (phone && open != null) {
+      card = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => open(order),
+        child: card,
+      );
+    }
+    return card;
   }
 
   String _name(MacPoolStrings s) => machineName(s, order);
@@ -126,29 +210,48 @@ class MachineCard extends StatelessWidget {
 
   Widget _unit(BuildContext context, (String, Tone) badge, bool faded) {
     final text = context.mpText;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        MacMiniArt(width: 72, faded: faded),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _nameLink(context),
-              const SizedBox(height: 4),
-              Text(shortOrderNumber(order.id),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.mono(MacPoolMetrics.textFootnote,
-                      color: context.mp.textSecondary)),
+    // A phone: 64 wide, 48 on the narrowest screens (the design's
+    // `.android .machine .mini`).
+    final art = !context.mpLayout.phone
+        ? 72.0
+        : MediaQuery.sizeOf(context).width <= 360
+            ? 48.0
+            : 64.0;
+    Widget unit(bool badgeBelow) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MacMiniArt(width: art, faded: faded),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _nameLink(context),
+                  const SizedBox(height: 4),
+                  Text(shortOrderNumber(order.id),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.mono(MacPoolMetrics.textFootnote,
+                          color: context.mp.textSecondary)),
+                  if (badgeBelow) ...[
+                    const SizedBox(height: 8),
+                    MpBadge(label: badge.$1, tone: badge.$2, wrap: true),
+                  ],
+                ],
+              ),
+            ),
+            if (!badgeBelow) ...[
+              const SizedBox(width: 12),
+              MpBadge(label: badge.$1, tone: badge.$2),
             ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        MpBadge(label: badge.$1, tone: badge.$2),
-      ],
-    );
+          ],
+        );
+    if (!context.mpLayout.phone) return unit(false);
+    // A phone: the badge goes under the order number where the name would
+    // be squeezed (narrow screens, larger text). (No LayoutBuilder: the
+    // two-column grid measures the cards' intrinsic height.)
+    return unit(MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(14) > 15);
   }
 
   Widget _nameLink(BuildContext context) {
@@ -203,9 +306,13 @@ class MachineCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Centred on the first line (13px text, line height 1.6).
+          // Centred on the first line (13px text, line height 1.6; on a
+          // phone, at the system's text size).
           Padding(
-            padding: const EdgeInsets.only(top: 7),
+            padding: EdgeInsets.only(
+                top: context.mpLayout.phone
+                    ? (MediaQuery.textScalerOf(context).scale(13) * 1.6 - 6) / 2
+                    : 7),
             child: MpDot(color: tone.ink(t)),
           ),
           const SizedBox(width: 8),
@@ -223,6 +330,19 @@ class MachineCard extends StatelessWidget {
                 ? style
                 : style.copyWith(color: fact.$2!.ink(t)));
 
+    // A phone: presence and fact one under the other when they would not
+    // share a line without breaking up (the long presence text, larger
+    // text).
+    if (context.mpLayout.phone &&
+        presenceWidget != null &&
+        factWidget != null &&
+        (order.presence?.state == PresenceState.maybeOffline ||
+            MediaQuery.textScalerOf(context).scale(14) > 15)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [presenceWidget, const SizedBox(height: 2), factWidget],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -255,6 +375,31 @@ class MachineCard extends StatelessWidget {
     Widget line(MacPoolIconData? icon, String label,
         {Color? color, Widget? trailing, bool spinner = false}) {
       final c = color ?? t.text;
+      // A phone: the trailing part goes to the next line when both do not
+      // fit.
+      if (trailing != null && context.mpLayout.phone) {
+        return Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (spinner)
+                  MpSpinner(size: 16, color: c)
+                else if (icon != null)
+                  MacPoolIcon(icon, size: 16, color: c, strokeWidth: 2),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(label, style: text.footnote.copyWith(color: c)),
+                ),
+              ],
+            ),
+            trailing,
+          ],
+        );
+      }
       return Row(
         children: [
           if (spinner)
@@ -458,20 +603,20 @@ class MachineCard extends StatelessWidget {
     // said on the detail page.
     final o = offer;
     final buy = onBuyTraffic;
-    final entryState = o == null ? null : buyEntryOf(o, entry);
-    final canBuy = buy != null && (entryState?.enabled ?? false);
-    if (canBuy && !entryState!.emphasised) {
+    final actions = machineActionsOf(
+        entry, o == null || buy == null ? null : buyEntryOf(o, entry));
+    if (actions.buyLink) {
       left.add(MpButton(
         key: ValueKey('macpool-buy-${order.id}'),
         kind: ButtonKind.text,
         label: s[S.buyTraffic],
         icon: MacPoolIcons.shoppingBag,
-        onPressed: () => buy(order),
+        onPressed: () => buy!(order),
       ));
     }
 
-    switch (view.status) {
-      case MachineStatus.canConnect:
+    switch (actions.primary) {
+      case MachinePrimaryAction.connect:
         right = MpButton(
           key: ValueKey('macpool-connect-${order.id}'),
           label: s[S.connect],
@@ -480,10 +625,7 @@ class MachineCard extends StatelessWidget {
           minWidth: 108,
           onPressed: () => onConnect(order),
         );
-      case MachineStatus.moving:
-      case MachineStatus.onHold:
-      case MachineStatus.reconfiguring:
-      case MachineStatus.noAccess:
+      case MachinePrimaryAction.connectDisabled:
         right = MpButton(
           key: ValueKey('macpool-connect-${order.id}'),
           label: s[S.connect],
@@ -491,43 +633,32 @@ class MachineCard extends StatelessWidget {
           minWidth: 108,
           onPressed: null,
         );
-      case MachineStatus.noAcceleration:
-      case MachineStatus.accelerationOff:
-      case MachineStatus.switchingOn:
-      case MachineStatus.switchingOff:
-      case MachineStatus.trafficExhausted:
-      case MachineStatus.queued:
-      case MachineStatus.provisioning:
-      case MachineStatus.history:
-      case MachineStatus.unknownState:
-      case MachineStatus.notAMachine:
-        break;
-    }
-    if (canBuy && entryState!.emphasised) {
-      right = MpButton(
-        key: ValueKey('macpool-buy-${order.id}'),
-        label: s[S.buyTraffic],
-        icon: MacPoolIcons.shoppingBag,
-        onPressed: () => buy(order),
-      );
-      if (view.otherTools != OtherTools.none) {
-        left.add(MpButton(
+      case MachinePrimaryAction.buy:
+        right = MpButton(
+          key: ValueKey('macpool-buy-${order.id}'),
+          label: s[S.buyTraffic],
+          icon: MacPoolIcons.shoppingBag,
+          onPressed: () => buy!(order),
+        );
+      case MachinePrimaryAction.otherTool:
+        right = MpButton(
           key: ValueKey('macpool-other-${order.id}'),
-          kind: ButtonKind.text,
           label: s[S.useOtherTool],
+          kind: ButtonKind.soft,
           trailingIcon: MacPoolIcons.arrowRight,
           onPressed: () => onUseOtherTool(order),
-        ));
-      }
+        );
+      case MachinePrimaryAction.none:
+        break;
     }
-    if (right == null && view.otherTools != OtherTools.none) {
-      right = MpButton(
+    if (actions.otherToolLink) {
+      left.add(MpButton(
         key: ValueKey('macpool-other-${order.id}'),
+        kind: ButtonKind.text,
         label: s[S.useOtherTool],
-        kind: ButtonKind.soft,
         trailingIcon: MacPoolIcons.arrowRight,
         onPressed: () => onUseOtherTool(order),
-      );
+      ));
     }
 
     final open = onOpenDetails;
@@ -544,11 +675,34 @@ class MachineCard extends StatelessWidget {
           ? details
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [right, const SizedBox(width: 8), details],
+              children: [
+                // A phone: the button gives way rather than overflow.
+                if (context.mpLayout.phone) Flexible(child: right) else right,
+                const SizedBox(width: 8),
+                details,
+              ],
             );
     }
 
     if (left.isEmpty && right == null) return null;
+    // A phone: the switch and the links on one line, the main action at
+    // the right under them (it would not fit beside them).
+    if (context.mpLayout.phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (left.isNotEmpty)
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: left,
+            ),
+          if (left.isNotEmpty && right != null) const SizedBox(height: 8),
+          if (right != null) Align(alignment: Alignment.centerRight, child: right),
+        ],
+      );
+    }
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,

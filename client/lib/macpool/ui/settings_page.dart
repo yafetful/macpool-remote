@@ -5,6 +5,7 @@ import 'package:flutter_hbb/macpool/state/state.dart';
 import 'art.dart';
 import 'dialogs.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'licenses.dart';
 import 'portal_failure.dart';
 import 'preferences.dart';
@@ -32,7 +33,13 @@ class SettingsPage extends StatefulWidget {
     required this.rustDeskVersion,
     this.onNetworkSettings,
     this.notices = const [],
+    this.embedded = false,
   });
+
+  /// Only the part [tab], without the page's title, its own navigation and
+  /// the part's heading: a page of the phone's "Me" tab, whose head says
+  /// which part it is.
+  final bool embedded;
 
   final SettingsTab tab;
   final ValueChanged<SettingsTab> onTab;
@@ -72,6 +79,25 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final s = context.s;
     final text = context.mpText;
+    if (widget.embedded) {
+      return ListenableBuilder(
+        listenable: Listenable.merge(
+            [widget.session, widget.preferences, widget.links]),
+        builder: (context, _) => KeyedSubtree(
+          key: const ValueKey('macpool-settings'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final n in widget.notices) ...[n, const SizedBox(height: 16)],
+              KeyedSubtree(
+                key: ValueKey('macpool-settings-${widget.tab.name}'),
+                child: _body(context),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ListenableBuilder(
       listenable: Listenable.merge(
           [widget.session, widget.preferences, widget.links]),
@@ -168,6 +194,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _h2(BuildContext context, S key) => Semantics(
       header: true, child: Text(context.s[key], style: context.mpText.title3));
 
+  /// The part's heading, unless [SettingsPage.embedded].
+  List<Widget> _heading(BuildContext context, S key) =>
+      widget.embedded ? const [] : [_h2(context, key)];
+
   // Account -----------------------------------------------------------------
 
   List<Widget> _account(BuildContext context) {
@@ -188,7 +218,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final failure = _portal.noteFor(SettingsTab.account);
     return [
-      _h2(context, S.tabAccount),
+      ..._heading(context, S.tabAccount),
       MpBlock(
         key: const ValueKey('macpool-settings-profile'),
         title: s[S.profile],
@@ -259,12 +289,26 @@ class _SettingsPageState extends State<SettingsPage> {
     final text = context.mpText;
     final p = widget.preferences;
     return [
-      _h2(context, S.tabPreferences),
+      ..._heading(context, S.tabPreferences),
       MpBlock(
         key: const ValueKey('macpool-settings-language'),
         title: s[S.language],
         children: [
           Text(s[S.displayLanguage], style: text.footnote),
+          if (context.mpLayout.phone)
+            _choices<LanguageChoice>(
+              p.language,
+              p.setLanguage,
+              [
+                MpSegment(LanguageChoice.system, s[S.followSystem],
+                    key: const ValueKey('macpool-language-system')),
+                MpSegment(LanguageChoice.zh, s[S.languageZh],
+                    key: const ValueKey('macpool-language-zh')),
+                MpSegment(LanguageChoice.en, s[S.languageEn],
+                    key: const ValueKey('macpool-language-en')),
+              ],
+            )
+          else
           Align(
             alignment: Alignment.centerLeft,
             child: MpSegmented<LanguageChoice>(
@@ -288,6 +332,20 @@ class _SettingsPageState extends State<SettingsPage> {
         key: const ValueKey('macpool-settings-appearance'),
         title: s[S.appearance],
         children: [
+          if (context.mpLayout.phone)
+            _choices<AppearanceChoice>(
+              p.appearance,
+              p.setAppearance,
+              [
+                MpSegment(AppearanceChoice.system, s[S.followSystem],
+                    key: const ValueKey('macpool-appearance-system')),
+                MpSegment(AppearanceChoice.light, s[S.light],
+                    key: const ValueKey('macpool-appearance-light')),
+                MpSegment(AppearanceChoice.dark, s[S.dark],
+                    key: const ValueKey('macpool-appearance-dark')),
+              ],
+            )
+          else
           Align(
             alignment: Alignment.centerLeft,
             child: MpSegmented<AppearanceChoice>(
@@ -313,13 +371,35 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
   }
 
+  /// A phone: the choices one under the other as radio rows, which keep
+  /// their labels whole at any text size.
+  Widget _choices<T>(
+      T value, ValueChanged<T> onChanged, List<MpSegment<T>> options) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          MpOption(
+            key: options[i].key,
+            selected: options[i].value == value,
+            label: options[i].label,
+            onTap: () {
+              if (options[i].value != value) onChanged(options[i].value);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
   // Network -----------------------------------------------------------------
 
   List<Widget> _network(BuildContext context) {
     final s = context.s;
     final open = widget.onNetworkSettings;
     return [
-      _h2(context, S.tabNetwork),
+      ..._heading(context, S.tabNetwork),
       MpBlock(
         key: const ValueKey('macpool-settings-proxy'),
         title: s[S.proxyTitle],
@@ -364,7 +444,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final t = context.mp;
     final text = context.mpText;
     final session = widget.session;
-    final out = <Widget>[_h2(context, S.tabAbout)];
+    final out = <Widget>[..._heading(context, S.tabAbout)];
 
     Widget dismiss(Color color) => MpIconButton(
           icon: MacPoolIcons.x,

@@ -252,21 +252,15 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
   /// Confirms switching acceleration, then switches; progress and failures
   /// show on the card and the detail page. True when confirmed.
   Future<bool> _toggleAcceleration(
-      BuildContext context, Order order, bool on) async {
-    final machines = widget.machines;
-    final entry = machines.entry(order.id);
-    if (entry == null) return false;
-    final confirmed = await showAccelerationDialog(
-      context,
-      order: entry.order,
-      on: on,
-      canBuy: canBuyTrafficFor(machines, entry),
-    );
-    if (!confirmed || !mounted) return false;
-    unawaited(machines.setAcceleration(order.id, on));
-    widget.onAccelerationConfirmed?.call(entry.order, on);
-    return true;
-  }
+          BuildContext context, Order order, bool on) =>
+      confirmAndSwitchAcceleration(
+        context,
+        machines: widget.machines,
+        order: order,
+        on: on,
+        onConfirmed: widget.onAccelerationConfirmed,
+        mounted: () => mounted,
+      );
 
   /// "Connect with a device code": asks for the code, then connects.
   Future<void> _connectByCode(BuildContext context) async {
@@ -433,7 +427,7 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
           onOpenHelp: widget.onOpenHelp,
           topInset: widget.topInset,
           pageKey: ValueKey('macpool-page-${route.key}'),
-          page: (context, notices) => _RelativeTimeTicker(
+          page: (context, notices) => RelativeTimeTicker(
             builder: (context) =>
                 _page(context, route, previous, notices),
           ),
@@ -566,16 +560,16 @@ class _MacPoolRemoteHomeState extends State<MacPoolRemoteHome>
 }
 
 /// Rebuilds every 30 seconds so that "updated 2 minutes ago" stays right.
-class _RelativeTimeTicker extends StatefulWidget {
-  const _RelativeTimeTicker({required this.builder});
+class RelativeTimeTicker extends StatefulWidget {
+  const RelativeTimeTicker({super.key, required this.builder});
 
   final WidgetBuilder builder;
 
   @override
-  State<_RelativeTimeTicker> createState() => _RelativeTimeTickerState();
+  State<RelativeTimeTicker> createState() => _RelativeTimeTickerState();
 }
 
-class _RelativeTimeTickerState extends State<_RelativeTimeTicker> {
+class _RelativeTimeTickerState extends State<RelativeTimeTicker> {
   Timer? _timer;
 
   @override

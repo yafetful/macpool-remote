@@ -7,6 +7,7 @@ import 'package:flutter_hbb/macpool/state/state.dart';
 
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'machine_card.dart';
 import 'machine_list.dart';
 import 'portal_failure.dart';
@@ -246,6 +247,25 @@ class _TrafficPurchasePageState extends State<TrafficPurchasePage> {
   Widget _topBar(BuildContext context, MachinesController m, DateTime n) {
     final s = context.s;
     final label = widget.backLabel ?? s[S.backToDetails];
+    if (context.mpLayout.phone) {
+      // The time goes under the way back when both do not fit.
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          MpButton(
+            key: const ValueKey('macpool-buy-back'),
+            kind: ButtonKind.quiet,
+            label: label,
+            icon: MacPoolIcons.arrowLeft,
+            onPressed: widget.onBack,
+          ),
+          if (m.status != MachineListStatus.idle)
+            MachinesRefreshRow(machines: m, now: n),
+        ],
+      );
+    }
     return Row(
       children: [
         Expanded(
@@ -588,7 +608,11 @@ class _TrafficPurchasePageState extends State<TrafficPurchasePage> {
           ),
           const SizedBox(height: 12),
           LayoutBuilder(builder: (context, c) {
-            if (buttons.length == 1 || c.maxWidth < 300) {
+            // A phone: one under the other, across the width (the
+            // design's `.android .receipt .btn`).
+            if (buttons.length == 1 ||
+                c.maxWidth < 300 ||
+                context.mpLayout.phone) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -852,7 +876,7 @@ class _TrafficPurchasePageState extends State<TrafficPurchasePage> {
             style: text.title1),
       ),
       if (body != null)
-        Text(body,
+        mpParagraph(context, body,
             key: cutOff ? const ValueKey('macpool-pay-cut-off') : null,
             textAlign: TextAlign.center,
             style: text.callout.copyWith(color: t.textSecondary)),

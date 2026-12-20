@@ -165,17 +165,88 @@ class UiHarness {
 
   Future<void> storeToken() => secrets.write(StorageKeys.token, 'fake-token');
 
+  /// What the phone's `onBackAtRoot` was called (null: not passed).
+  var backAtRoot = 0;
+  bool passBackAtRoot = false;
+
+  /// The phone screens' state, for [MacPoolRemoteMobileHomeState.handleBack].
+  final mobileKey = GlobalKey<MacPoolRemoteMobileHomeState>();
+
   /// The app. [brightness] non-null: that appearance is chosen in the
   /// preferences; null: they stay as they are (following the system).
+  /// [mobile]: the phone screens ([MacPoolRemoteMobileHome]); [adaptive]:
+  /// [MacPoolRemoteAdaptiveHome]. [frame]: draws something around the app
+  /// over the safe areas (screenshots).
   Widget app({
     Brightness? brightness,
     MacPoolFonts fonts = const MacPoolFonts(),
     Key? boundaryKey,
+    bool mobile = false,
+    bool adaptive = false,
+    Widget Function(BuildContext context, Widget child)? frame,
   }) {
     if (brightness != null) {
       preferences.setAppearance(brightness == Brightness.dark
           ? AppearanceChoice.dark
           : AppearanceChoice.light);
+    }
+    final deviceCode = DeviceCodeEntry(
+      onConnect: codeConnects.add,
+      inputFormatter: GroupDigitsFormatter(),
+      formatId: groupDigits,
+    );
+    final Widget home;
+    if (mobile || adaptive) {
+      final backAtRoot = passBackAtRoot ? () => this.backAtRoot++ : null;
+      void network() => networkSettingsOpened++;
+      home = adaptive
+          ? MacPoolRemoteAdaptiveHome(
+              session: session,
+              machines: machines,
+              purchases: purchases,
+              notifications: notifications,
+              preferences: preferences,
+              rustDeskVersion: '1.5.5',
+              fonts: fonts,
+              now: now,
+              portalLinks: links,
+              onConnect: (o) => connected.add(o.id),
+              onAccelerationConfirmed: (o, on) => toggles.add((o.id, on)),
+              onOpenPortal: () => portalOpened++,
+              onOpenUrl: downloads.add,
+              onNetworkSettings: networkSettings ? network : null,
+              outcomes: outcomes,
+              deviceCode: deviceCode,
+              onBackAtRoot: backAtRoot,
+              mobileKey: mobileKey,
+            )
+          : MacPoolRemoteMobileHome(
+              key: mobileKey,
+              session: session,
+              machines: machines,
+              purchases: purchases,
+              notifications: notifications,
+              preferences: preferences,
+              rustDeskVersion: '1.5.5',
+              fonts: fonts,
+              now: now,
+              portalLinks: links,
+              onConnect: (o) => connected.add(o.id),
+              onAccelerationConfirmed: (o, on) => toggles.add((o.id, on)),
+              onOpenPortal: () => portalOpened++,
+              onOpenUrl: downloads.add,
+              onNetworkSettings: networkSettings ? network : null,
+              outcomes: outcomes,
+              deviceCode: deviceCode,
+              onBackAtRoot: backAtRoot,
+            );
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => RepaintBoundary(
+            key: boundaryKey,
+            child: frame == null ? child! : frame(context, child!)),
+        home: home,
+      );
     }
     return MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -212,9 +283,17 @@ class UiHarness {
   Future<void> start(WidgetTester tester,
       {Brightness? brightness,
       MacPoolFonts fonts = const MacPoolFonts(),
-      Key? boundaryKey}) async {
-    await tester.pumpWidget(
-        app(brightness: brightness, fonts: fonts, boundaryKey: boundaryKey));
+      Key? boundaryKey,
+      bool mobile = false,
+      bool adaptive = false,
+      Widget Function(BuildContext context, Widget child)? frame}) async {
+    await tester.pumpWidget(app(
+        brightness: brightness,
+        fonts: fonts,
+        boundaryKey: boundaryKey,
+        mobile: mobile,
+        adaptive: adaptive,
+        frame: frame));
     unawaited(session.start());
     await settle(tester);
   }
@@ -441,16 +520,26 @@ Future<UiHarness> signedIn(
   MacPoolLanguage language = MacPoolLanguage.zh,
   void Function(FakePortal portal)? configure,
   bool networkSettings = false,
+  bool mobile = false,
+  bool adaptive = false,
+  bool backAtRoot = false,
+  Widget Function(BuildContext context, Widget child)? frame,
 }) async {
   final h = UiHarness();
   h.networkSettings = networkSettings;
+  h.passBackAtRoot = backAtRoot;
   h.language = language;
   h.portal.standard(orders: orders ?? mixedOrders(UiHarness.t0));
   h.portal.json('GET /api/me', meJson(displayName: 'Demo'));
   configure?.call(h.portal);
   await h.storeToken();
   await h.start(tester,
-      brightness: brightness, fonts: fonts, boundaryKey: boundaryKey);
+      brightness: brightness,
+      fonts: fonts,
+      boundaryKey: boundaryKey,
+      mobile: mobile,
+      adaptive: adaptive,
+      frame: frame);
   return h;
 }
 
@@ -462,13 +551,19 @@ Future<UiHarness> signedOut(
   Key? boundaryKey,
   MacPoolLanguage language = MacPoolLanguage.zh,
   void Function(FakePortal portal)? configure,
+  bool mobile = false,
+  Widget Function(BuildContext context, Widget child)? frame,
 }) async {
   final h = UiHarness();
   h.language = language;
   h.portal.standard();
   configure?.call(h.portal);
   await h.start(tester,
-      brightness: brightness, fonts: fonts, boundaryKey: boundaryKey);
+      brightness: brightness,
+      fonts: fonts,
+      boundaryKey: boundaryKey,
+      mobile: mobile,
+      frame: frame);
   return h;
 }
 

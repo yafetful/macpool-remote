@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart' show Theme, showGeneralDialog;
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hbb/macpool/api/api.dart';
 import 'package:flutter_hbb/macpool/state/state.dart';
 
+import 'dialog_frame.dart';
 import 'format.dart';
 import 'icons.dart';
 import 'strings.dart';
@@ -129,24 +131,41 @@ Future<bool> showAccelerationDialog(
   required bool canBuy,
 }) async {
   final kind = accelerationConfirmOf(order, on: on, canBuy: canBuy);
-  final s = context.s;
-  final result = await showGeneralDialog<bool>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: s[S.cancel],
-    barrierColor: context.mp.overlay,
-    transitionDuration: MacPoolMetrics.duration2,
-    pageBuilder: (dialogContext, _, __) => MacPoolScopes.carry(
-      from: context,
-      child: AccelerationDialog(order: order, on: on, kind: kind),
-    ),
-    transitionBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(
-          parent: animation, curve: MacPoolMetrics.easeStandard),
-      child: child,
-    ),
+  final result = await showMpDialog<bool>(
+    context,
+    (context) => AccelerationDialog(order: order, on: on, kind: kind),
   );
   return result ?? false;
+}
+
+/// Confirms switching [order]'s acceleration to [on] with
+/// [showAccelerationDialog], then switches
+/// ([MachinesController.setAcceleration]; progress and failures show on the
+/// card and the detail page) and tells [onConfirmed]. True when confirmed.
+/// The order is looked up in [machines] again first; false when it has left
+/// the list. [mounted]: whether the caller is still there after the dialog
+/// (default: [context] is).
+Future<bool> confirmAndSwitchAcceleration(
+  BuildContext context, {
+  required MachinesController machines,
+  required Order order,
+  required bool on,
+  void Function(Order order, bool on)? onConfirmed,
+  bool Function()? mounted,
+}) async {
+  final entry = machines.entry(order.id);
+  if (entry == null) return false;
+  final stillThere = mounted ?? () => context.mounted;
+  final confirmed = await showAccelerationDialog(
+    context,
+    order: entry.order,
+    on: on,
+    canBuy: canBuyTrafficFor(machines, entry),
+  );
+  if (!confirmed || !stillThere()) return false;
+  unawaited(machines.setAcceleration(order.id, on));
+  onConfirmed?.call(entry.order, on);
+  return true;
 }
 
 /// The confirmation dialog (`.dialog`). Pops `true` on confirm.
@@ -165,7 +184,6 @@ class AccelerationDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final t = context.mp;
     final text = context.mpText;
     final traffic = order.rdHub?.traffic;
 
@@ -220,24 +238,9 @@ class AccelerationDialog extends StatelessWidget {
         note = (Tone.info, s[S.dlgOffKept]);
     }
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Semantics(
-            scopesRoute: true,
-            namesRoute: true,
-            explicitChildNodes: true,
-            label: title,
-            child: Container(
-              key: const ValueKey('macpool-accel-dialog'),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: t.raise,
-                borderRadius: BorderRadius.circular(MacPoolMetrics.radiusXl),
-                boxShadow: t.elevDialog,
-              ),
+    return MpDialogSurface(
+              label: title,
+              surfaceKey: const ValueKey('macpool-accel-dialog'),
               child: DefaultTextStyle(
                 style: text.callout,
                 child: SingleChildScrollView(
@@ -269,10 +272,7 @@ class AccelerationDialog extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        runSpacing: 8,
+                      MpDialogActions(
                         children: [
                           MpButton(
                             key: const ValueKey('macpool-accel-cancel'),
@@ -294,31 +294,6 @@ class AccelerationDialog extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Carries this UI's theme, strings and fonts into a route that is built
-/// outside of it (dialogs, which live in the Navigator's overlay).
-abstract final class MacPoolScopes {
-  static Widget carry({required BuildContext from, required Widget child}) {
-    final theme = Theme.of(from);
-    final strings = MacPoolStrings.of(from);
-    final fonts = MacPoolFontScope.of(from);
-    final style = from.mpText.callout;
-    return Theme(
-      data: theme,
-      child: MacPoolFontScope(
-        fonts: fonts,
-        child: MacPoolStringsScope(
-          strings: strings,
-          child: DefaultTextStyle(style: style, child: child),
-        ),
-      ),
     );
   }
 }

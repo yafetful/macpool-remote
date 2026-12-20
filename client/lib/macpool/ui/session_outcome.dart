@@ -13,7 +13,8 @@ import 'widgets.dart';
 // panel over the main window, on top of the machine's detail page, shown
 // when a session window closed after an error. Why, and what the customer
 // can do next, comes from SessionOutcomeController; RustDesk's own dialog in
-// the session window stays as upstream shows it.
+// the session window stays as upstream shows it. The content
+// ([sessionOutcomeParts]) is shared with the phone's sheet.
 
 /// RustDesk's reason as a short sentence.
 String upstreamFailureText(MacPoolStrings s, UpstreamFailure f) => switch (f) {
@@ -104,36 +105,46 @@ class SessionOutcomeActions {
   final VoidCallback onBackToList;
 }
 
-/// The panel: a veil over the window and a card with the outcome.
-class SessionOutcomePanel extends StatelessWidget {
-  const SessionOutcomePanel({
-    super.key,
-    required this.outcome,
-    required this.entry,
-    required this.canBuy,
-    required this.actions,
-    this.formatId,
+/// What the outcome says and offers, laid out by [SessionOutcomePanel] (the
+/// desktop) or the phone's sheet.
+@immutable
+class SessionOutcomeParts {
+  const SessionOutcomeParts({
+    required this.title,
+    required this.subtitle,
+    required this.body,
+    required this.buttons,
+    required this.links,
   });
 
-  final SessionOutcome outcome;
+  /// "Could not connect" or "The session ended".
+  final String title;
 
-  /// The machine as the list has it now (null for a device code, or when
-  /// it is not in the list).
-  final MachineEntry? entry;
+  /// The machine's name and order number, or the device code.
+  final String? subtitle;
 
-  /// [TrafficPurchaseController.offerFor] allows buying for the order.
-  final bool canBuy;
-  final SessionOutcomeActions actions;
+  /// Why, and what can be done, as paragraphs.
+  final List<Widget> body;
 
-  /// Formats a device code for display (RustDesk's own formatting).
-  final String Function(String id)? formatId;
+  /// The actions, the main one last.
+  final List<Widget> buttons;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Quieter text actions.
+  final List<Widget> links;
+}
+
+/// The content of the outcome [o] for [entry] (see [SessionOutcomePanel]).
+SessionOutcomeParts sessionOutcomeParts(
+  BuildContext context, {
+  required SessionOutcome o,
+  required MachineEntry? entry,
+  required bool canBuy,
+  required SessionOutcomeActions actions,
+  String Function(String id)? formatId,
+}) {
     final s = context.s;
     final t = context.mp;
     final text = context.mpText;
-    final o = outcome;
     final title =
         o.hadConnected ? s[S.outcomeEndedTitle] : s[S.outcomeFailedTitle];
     final subtitle = o.isDeviceCode
@@ -141,8 +152,8 @@ class SessionOutcomePanel extends StatelessWidget {
             {'code': formatId?.call(o.peerId) ?? o.peerId})
         : (entry == null
             ? null
-            : '${machineName(s, entry!.order)} · '
-                '${shortOrderNumber(entry!.order.id)}');
+            : '${machineName(s, entry.order)} · '
+                '${shortOrderNumber(entry.order.id)}');
 
     final body = <Widget>[];
     final buttons = <Widget>[];
@@ -305,6 +316,55 @@ class SessionOutcomePanel extends StatelessWidget {
       case OutcomeReason.upstream:
         generic();
     }
+    return SessionOutcomeParts(
+        title: title,
+        subtitle: subtitle,
+        body: body,
+        buttons: buttons,
+        links: links);
+}
+
+/// The panel: a veil over the window and a card with the outcome.
+class SessionOutcomePanel extends StatelessWidget {
+  const SessionOutcomePanel({
+    super.key,
+    required this.outcome,
+    required this.entry,
+    required this.canBuy,
+    required this.actions,
+    this.formatId,
+  });
+
+  final SessionOutcome outcome;
+
+  /// The machine as the list has it now (null for a device code, or when
+  /// it is not in the list).
+  final MachineEntry? entry;
+
+  /// [TrafficPurchaseController.offerFor] allows buying for the order.
+  final bool canBuy;
+  final SessionOutcomeActions actions;
+
+  /// Formats a device code for display (RustDesk's own formatting).
+  final String Function(String id)? formatId;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final t = context.mp;
+    final text = context.mpText;
+    final o = outcome;
+    final parts = sessionOutcomeParts(context,
+        o: o,
+        entry: entry,
+        canBuy: canBuy,
+        actions: actions,
+        formatId: formatId);
+    final title = parts.title;
+    final subtitle = parts.subtitle;
+    final body = parts.body;
+    final buttons = parts.buttons;
+    final links = parts.links;
 
     return Semantics(
       scopesRoute: true,

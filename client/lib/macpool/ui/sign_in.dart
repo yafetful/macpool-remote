@@ -5,6 +5,7 @@ import 'package:flutter_hbb/macpool/state/state.dart';
 import 'art.dart';
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'menus.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -12,7 +13,8 @@ import 'widgets.dart';
 
 // Sign-in (design A2, changed): sign-in happens in the browser. The screen
 // has two actions, "Sign in" and "Create account"; then a waiting view with
-// the confirmation code.
+// the confirmation code. On a phone the box has no card around it and takes
+// the screen's width (the design's `.android .authbox`).
 
 class SignInScreen extends StatelessWidget {
   const SignInScreen({
@@ -39,6 +41,10 @@ class SignInScreen extends StatelessWidget {
     final s = context.s;
     final signIn = session.signIn;
     final waiting = signIn != null && signIn.phase == SignInPhase.waiting;
+    final phone = context.mpLayout.phone;
+    final box = waiting
+        ? _WaitingBox(session: session, state: signIn, now: now)
+        : _StartBox(session: session, state: signIn);
     return LayoutBuilder(
       builder: (context, c) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -48,22 +54,25 @@ class SignInScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const MacPoolLogo(width: 180),
-                const SizedBox(height: 20),
-                Container(
-                  width: 416,
-                  padding: const EdgeInsets.all(32),
-                  decoration: BoxDecoration(
-                    color: context.mp.surface,
-                    borderRadius:
-                        BorderRadius.circular(MacPoolMetrics.radius2xl),
+                MacPoolLogo(width: phone ? 160 : 180),
+                SizedBox(height: phone ? 32 : 20),
+                if (phone)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: box,
+                  )
+                else
+                  Container(
+                    width: 416,
+                    padding: const EdgeInsets.all(32),
+                    decoration: BoxDecoration(
+                      color: context.mp.surface,
+                      borderRadius:
+                          BorderRadius.circular(MacPoolMetrics.radius2xl),
+                    ),
+                    child: box,
                   ),
-                  child: waiting
-                      ? _WaitingBox(
-                          session: session, state: signIn, now: now)
-                      : _StartBox(session: session, state: signIn),
-                ),
-                const SizedBox(height: 20),
+                SizedBox(height: phone ? 32 : 20),
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -153,7 +162,7 @@ class _StartBox extends StatelessWidget {
           MpNote(tone: note.$1, icon: note.$2, child: Text(note.$3)),
           const SizedBox(height: 16),
         ],
-        Text(s[S.signInIntro],
+        mpParagraph(context, s[S.signInIntro],
             textAlign: TextAlign.center,
             style: text.callout.copyWith(color: t.textSecondary)),
         const SizedBox(height: 16),
@@ -226,12 +235,12 @@ class _WaitingBox extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        Text(
+        mpParagraph(context,
             state.register ? s[S.registerWaitTitle] : s[S.signInWaitTitle],
             textAlign: TextAlign.center,
             style: text.title3),
         const SizedBox(height: 8),
-        Text(
+        mpParagraph(context,
             state.register ? s[S.registerWaitHint] : s[S.signInWaitHint],
             textAlign: TextAlign.center,
             style: text.callout.copyWith(color: t.textSecondary)),

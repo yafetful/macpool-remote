@@ -27,6 +27,11 @@ abstract final class MacPoolIcons {
     'M12 17v4',
     'M8 21h8',
   ]);
+  static const circleUserRound = MacPoolIconData([
+    'M18 20a6 6 0 0 0-12 0',
+    'M8 10a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z',
+    'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z',
+  ]);
   static const bell = MacPoolIconData([
     'M10.268 21a2 2 0 0 0 3.464 0',
     'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326',
@@ -264,7 +269,7 @@ abstract final class MacPoolIcons {
 
   /// Every icon above, for tests.
   static const all = [
-    monitor, monitorUp, bell, circleHelp, settings, settings2, arrowUpRight,
+    monitor, monitorUp, circleUserRound, bell, circleHelp, settings, settings2, arrowUpRight,
     arrowRight, chevronsUpDown, refreshCw, zap, loaderCircle, lockKeyhole,
     clock3, cloudOff, triangleAlert, info, x, globe, languages, logOut, plus,
     circleAlert, ellipsis, arrowLeftRight, check, shoppingBag, circleCheck,

@@ -4,6 +4,7 @@ import 'package:flutter_hbb/macpool/state/state.dart';
 
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'machine_card.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -334,7 +335,7 @@ class EmptyStateBlock extends StatelessWidget {
           Text(title, textAlign: TextAlign.center, style: text.title3),
           if (body.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(body,
+            mpParagraph(context, body,
                 textAlign: TextAlign.center,
                 style: text.callout.copyWith(color: t.textSecondary)),
           ],
@@ -365,13 +366,19 @@ class MachinesRefreshRow extends StatelessWidget {
         ? null
         : s.f(m.isStale ? S.lastUpdatedAgo : S.updatedAgo,
             {'ago': formatAgo(s, last, now)});
+    final phone = context.mpLayout.phone;
+    final labelText = label == null
+        ? null
+        : Text(label,
+            key: const ValueKey('macpool-updated'),
+            style: context.mpText.footnote);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (label != null)
-          Text(label,
-              key: const ValueKey('macpool-updated'),
-              style: context.mpText.footnote),
+        // A phone: the time wraps rather than overflow (the row is given a
+        // bounded width there).
+        if (labelText != null)
+          if (phone) Flexible(child: labelText) else labelText,
         const SizedBox(width: 4),
         MpIconButton(
           key: const ValueKey('macpool-refresh'),

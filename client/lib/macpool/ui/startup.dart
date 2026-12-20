@@ -105,7 +105,7 @@ class UpdateRequiredScreen extends StatelessWidget {
               style: text.footnote,
             ),
             const SizedBox(height: 16),
-            Text(s[S.updateRequiredBody],
+            mpParagraph(context, s[S.updateRequiredBody],
                 textAlign: TextAlign.center,
                 style: text.callout.copyWith(color: context.mp.textSecondary)),
             const SizedBox(height: 16),

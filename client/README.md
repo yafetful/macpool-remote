@@ -141,7 +141,7 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    support where they apply. `device_code.dart`: "connect with a device code", a quiet entry under
    the machine list and a dialog with one field (RustDesk's own ID formatter is passed in by the
    host; the password is asked by RustDesk's own box).
-10. `app.dart`: `MacPoolRemoteHome`, the root widget. It picks the splash, the "update required"
+10. `app.dart`: `MacPoolRemoteHome`, the root widget for the desktop (the phone's: below). It picks the splash, the "update required"
    screen, the sign-in screen or the shell from the `SessionController` and keeps a stack of
    pages per sidebar section (list, detail, buy, notifications, settings), by order id, so a
    page follows list refreshes and says so when the order has left the list. It confirms
@@ -151,6 +151,39 @@ Plain Flutter widgets on top of the controllers. They import nothing from the Ru
    `onOpenHelp` and `onNetworkSettings`, and the optional `outcomes` (session outcomes, shown over
    the detail page it opens) and `deviceCode` (the device-code entry). Mount it below a
    `MaterialApp`; it brings its own theme.
+
+### Phone layout
+
+`mobile/mobile_home.dart`: `MacPoolRemoteMobileHome`, the same screens and state for a phone
+(Android), with the inputs of `MacPoolRemoteHome` plus `onBackAtRoot`; `adaptive.dart`:
+`MacPoolRemoteAdaptiveHome`, which picks the phone screens, or the desktop screens with
+touch-sized controls when the window is at least 840 wide and its shorter side at least 600 (a
+phone turned on its side stays on the phone screens). The pages are the desktop's pages; what
+differs is decided by `layout.dart`'s `MacPoolLayout` (no scope: desktop, unchanged): touch
+targets of at least 44, tooltips on a long press, the design's compact spacing, one column,
+dialogs as bottom sheets (`dialog_frame.dart`), credentials with the value under the label,
+choices as radio rows, rows that wrap instead of overflowing, and paragraphs that do not leave a
+word alone on their last line (`MpBalancedText`).
+
+1. Three tabs in a bottom bar (machines; notifications with the unread count; "me"), a stack of
+   pages per tab. The bar is on the tabs' first pages, the parts of "me" and the device code page;
+   a machine's detail page has an action bar with its main action instead (`machineActionsOf`,
+   shared with the card), buying has none.
+2. "Me" (`mobile_me.dart`): the account, language and appearance, the host's network settings,
+   help, about, sign-out with confirmation; the parts open `SettingsPage(embedded: true)`.
+3. "Connect with a device code" is a page (`DeviceCodeDialog(asPage: true)`); the session outcome
+   is a sheet over the detail page (`mobile_outcome.dart`, content from `sessionOutcomeParts`).
+4. System back: closes a dialog or the outcome, then goes back a page, then returns to the
+   machines tab, then calls `onBackAtRoot` (null: the enclosing route may pop). On the sign-in
+   code view it cancels the sign-in. `MacPoolRemoteMobileHomeState.handleBack()` for hosts with
+   their own back handling.
+5. Pull-to-refresh on the list, a detail page, the buy page and the notifications; the status
+   bar, display cut-outs, gesture bar and keyboard are kept clear (`MediaQuery` padding and
+   insets); status bar icons follow the appearance.
+
+`test/macpool/ui/mobile_test.dart` covers what is particular to the phone;
+`mobile_screenshots_test.dart` (group `phone screenshots`, same settings as above) renders the
+phone screens at 390 x 844, some at 360 x 640 with the text at 1.3x, some taller, and a tablet.
 
 Every machine name comes from `planDisplayName` and every order number shown or copied is
 `shortOrderNumber` (the first 8 characters of the order's UUID, upper-cased); API calls and

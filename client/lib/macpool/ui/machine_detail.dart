@@ -8,6 +8,7 @@ import 'acceleration.dart';
 import 'art.dart';
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'machine_card.dart';
 import 'machine_list.dart';
 import 'portal_failure.dart';
@@ -51,7 +52,12 @@ class MachineDetailPage extends StatefulWidget {
     this.focusOtherTools = false,
     this.focusRequest = 0,
     this.backLabel,
+    this.showConnect = true,
   });
+
+  /// "Connect" in the page's head. False on a phone, where it is in the
+  /// action bar at the foot of the screen.
+  final bool showConnect;
 
   /// The order shown. Looked up in [machines] on every build, so the page
   /// follows list refreshes.
@@ -176,19 +182,31 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
 
   Widget _topBar(BuildContext context, MachinesController m, DateTime n) {
     final s = context.s;
+    final back = MpButton(
+      key: const ValueKey('macpool-detail-back'),
+      kind: ButtonKind.quiet,
+      label: widget.backLabel ?? s[S.myMachines],
+      semanticLabel: widget.backLabel ?? s[S.backToList],
+      icon: MacPoolIcons.arrowLeft,
+      onPressed: widget.onBack,
+    );
+    final refresh = m.status == MachineListStatus.idle
+        ? null
+        : MachinesRefreshRow(machines: m, now: n);
+    if (context.mpLayout.phone) {
+      // The time goes under the way back when both do not fit.
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [back, if (refresh != null) refresh],
+      );
+    }
     return Row(
       children: [
-        MpButton(
-          key: const ValueKey('macpool-detail-back'),
-          kind: ButtonKind.quiet,
-          label: widget.backLabel ?? s[S.myMachines],
-          semanticLabel: widget.backLabel ?? s[S.backToList],
-          icon: MacPoolIcons.arrowLeft,
-          onPressed: widget.onBack,
-        ),
+        back,
         const Spacer(),
-        if (m.status != MachineListStatus.idle)
-          MachinesRefreshRow(machines: m, now: n),
+        if (refresh != null) refresh,
       ],
     );
   }
@@ -278,7 +296,7 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
     );
 
     Widget? connect;
-    switch (view.status) {
+    switch (widget.showConnect ? view.status : null) {
       case MachineStatus.canConnect:
         connect = MpButton(
           key: const ValueKey('macpool-detail-connect'),
@@ -538,23 +556,59 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
     // order (switching on is the recommended way, so it comes first); the
     // Mac's login on the right. The rental facts and the device go to the
     // column that is shorter so far, by a rough weight per block.
+    final acceleration =
+        view.showToggle ? _acceleration(context, entry, n) : null;
+    final tools = view.otherTools != OtherTools.none && access != null
+        ? KeyedSubtree(
+            key: _toolsKey,
+            child: _otherTools(context, view.otherTools, access),
+          )
+        : null;
+    final login = access != null ? _macLogin(context, access) : null;
+    final rental = _rental(context, entry, n);
+    final presence = order.presence;
+    final device = order.state.hasMachine && presence != null
+        ? _device(context, presence, n)
+        : null;
+    final ops = _operations(context, entry);
+
+    Widget column(List<Widget> items) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(height: 16),
+              items[i],
+            ],
+          ],
+        );
+
+    // A phone: one column in the order of use (acceleration, the other
+    // tools, the Mac's login, then the rental and the device).
+    if (context.mpLayout.phone) {
+      return column([
+        if (acceleration != null) acceleration,
+        if (tools != null) tools,
+        if (login != null) login,
+        rental,
+        if (device != null) device,
+        ops,
+      ]);
+    }
+
     final left = <Widget>[];
     final right = <Widget>[];
     var leftWeight = 0, rightWeight = 0;
 
-    if (view.showToggle) {
-      left.add(_acceleration(context, entry, n));
+    if (acceleration != null) {
+      left.add(acceleration);
       leftWeight += 3;
     }
-    if (view.otherTools != OtherTools.none && access != null) {
-      left.add(KeyedSubtree(
-        key: _toolsKey,
-        child: _otherTools(context, view.otherTools, access),
-      ));
+    if (tools != null) {
+      left.add(tools);
       leftWeight += view.otherTools == OtherTools.uuOnly ? 3 : 5;
     }
-    if (access != null) {
-      right.add(_macLogin(context, access));
+    if (login != null) {
+      right.add(login);
       rightWeight += 2;
     }
     void place(Widget block, int weight) {
@@ -567,22 +621,8 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
       }
     }
 
-    place(_rental(context, entry, n), 3);
-    final presence = order.presence;
-    if (order.state.hasMachine && presence != null) {
-      place(_device(context, presence, n), 1);
-    }
-    final ops = _operations(context, entry);
-
-    Widget column(List<Widget> items) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(height: 16),
-              items[i],
-            ],
-          ],
-        );
+    place(rental, 3);
+    if (device != null) place(device, 1);
 
     return LayoutBuilder(builder: (context, c) {
       final two = c.maxWidth > 740 && right.isNotEmpty;
@@ -920,7 +960,7 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
             const SizedBox(height: 8),
             MpRows(children: rows),
             const SizedBox(height: 8),
-            Text(hint, style: text.footnote),
+            mpParagraph(context, hint, style: text.footnote),
           ],
         );
 
@@ -932,7 +972,8 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
       child: MpBlock(
         title: s[S.useOtherTool],
         children: [
-          Text(
+          mpParagraph(
+              context,
               tools == OtherTools.uuOnly
                   ? '${s[S.otherToolsIntro]} ${s[S.otherToolsUuOnlyHint]}'
                   : s[S.otherToolsIntro],
@@ -992,7 +1033,8 @@ class _MachineDetailPageState extends State<MachineDetailPage> {
               MpCredentialRow(
                   label: s[S.macPassword], value: password, secret: true),
           ]),
-          Text(s[S.macLoginHint], style: context.mpText.footnote),
+          mpParagraph(context, s[S.macLoginHint],
+              style: context.mpText.footnote),
         ],
       ),
     );

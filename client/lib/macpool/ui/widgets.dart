@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show Tooltip, TooltipTriggerMode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'icons.dart';
+import 'layout.dart';
 import 'strings.dart';
 import 'theme.dart';
 
@@ -125,6 +128,15 @@ class _Tooltip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On touch screens there is no hover: the tip opens on a long press,
+    // where the host provides an Overlay.
+    if (context.mpLayout.touch && Overlay.maybeOf(context) != null) {
+      return Tooltip(
+        message: message,
+        triggerMode: TooltipTriggerMode.longPress,
+        child: child,
+      );
+    }
     // Only a semantic hint: a hover tooltip needs an Overlay, which the
     // host app provides; keep this widget usable without one.
     return Semantics(tooltip: message, child: child);
@@ -178,13 +190,14 @@ class MpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.mp;
     final text = context.mpText;
+    final layout = context.mpLayout;
     final enabled = onPressed != null && !busy;
     return MpPressable(
       onTap: enabled ? onPressed : null,
       semanticLabel: semanticLabel,
       tooltip: tooltip,
       builder: (context, hover, pressed) {
-        final (double height, double hPad, double fontSize) = switch (size) {
+        var (double height, double hPad, double fontSize) = switch (size) {
           ButtonSize.small => (32.0, 12.0, MacPoolMetrics.textFootnote),
           ButtonSize.normal => (
               _isText ? 32.0 : 36.0,
@@ -195,6 +208,12 @@ class MpButton extends StatelessWidget {
             ),
           ButtonSize.large => (44.0, 16.0, MacPoolMetrics.textBody),
         };
+        // Touch screens: 44 x 44 at least; text links in 14px on a phone
+        // (the design's `.android .btn`, `.android .text`).
+        height = math.max(height, layout.minTarget);
+        if (layout.phone && _isText && size == ButtonSize.normal) {
+          fontSize = MacPoolMetrics.textCallout;
+        }
         Color fg;
         Color? bg;
         Color? edge;
@@ -253,7 +272,9 @@ class MpButton extends StatelessWidget {
           Flexible(
             child: Text(label,
                 style: style,
-                maxLines: 1,
+                // A phone: a long label at a large text size takes a
+                // second line rather than being cut off.
+                maxLines: layout.phone ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center),
           ),
@@ -270,7 +291,8 @@ class MpButton extends StatelessWidget {
         content = AnimatedContainer(
           duration: MacPoolMetrics.duration1,
           constraints: BoxConstraints(
-              minHeight: height, minWidth: minWidth ?? 0),
+              minHeight: height,
+              minWidth: math.max(minWidth ?? 0, layout.minTarget)),
           padding: EdgeInsets.symmetric(horizontal: _isText ? 0 : hPad),
           decoration: _isText
               ? null
@@ -322,6 +344,8 @@ class MpIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.mp;
+    // Touch screens: 44 x 44 at least.
+    final size = math.max(this.size, context.mpLayout.minTarget);
     return MpPressable(
       onTap: busy ? null : onPressed,
       semanticLabel: label,
@@ -352,10 +376,15 @@ class MpIconButton extends StatelessWidget {
 
 /// `.badge`: a pill with a dot.
 class MpBadge extends StatelessWidget {
-  const MpBadge({super.key, required this.label, required this.tone});
+  const MpBadge(
+      {super.key, required this.label, required this.tone, this.wrap = false});
 
   final String label;
   final Tone tone;
+
+  /// The label may wrap onto a second line; the badge must then be given a
+  /// bounded width.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -373,12 +402,16 @@ class MpBadge extends StatelessWidget {
         children: [
           MpDot(color: ink),
           const SizedBox(width: 8),
-          Text(label,
-              maxLines: 1,
-              style: context.mpText.caption.copyWith(
-                  color: ink,
-                  height: 1.35,
-                  fontWeight: MacPoolMetrics.weightSemibold)),
+          _expandIf(
+            wrap,
+            Text(label,
+                maxLines: wrap ? 2 : 1,
+                style: context.mpText.caption.copyWith(
+                    color: ink,
+                    height: 1.35,
+                    fontWeight: MacPoolMetrics.weightSemibold)),
+            flexible: true,
+          ),
         ],
       ),
     );
@@ -466,6 +499,15 @@ class MpNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.mp;
     final ink = tone.ink(t);
+    // A phone: text actions go under the text (the design's `.android
+    // .note` wraps); icon buttons (dismiss) stay on the right.
+    final phone = context.mpLayout.phone;
+    final below = phone
+        ? [for (final a in actions) if (a is! MpIconButton) a]
+        : const <Widget>[];
+    final right = phone
+        ? [for (final a in actions) if (a is MpIconButton) a]
+        : actions;
     return Semantics(
       liveRegion: true,
       container: true,
@@ -487,14 +529,31 @@ class MpNote extends StatelessWidget {
                 child: MacPoolIcon(icon, size: 16, color: ink),
               ),
               const SizedBox(width: 8),
-              Expanded(child: child),
-              for (final a in actions) ...[const SizedBox(width: 8), a],
+              Expanded(
+                child: below.isEmpty
+                    ? _balanced(phone, child)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _balanced(phone, child),
+                          Wrap(spacing: 16, children: below),
+                        ],
+                      ),
+              ),
+              for (final a in right) ...[const SizedBox(width: 8), a],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// A plain [Text] child as an [MpBalancedText] on a phone.
+Widget _balanced(bool phone, Widget child) {
+  if (!phone || child is! Text || child.data == null) return child;
+  return MpBalancedText(child.data!,
+      key: child.key, style: child.style, textAlign: child.textAlign);
 }
 
 /// A text action inside an [MpNote] (inherits the note's colour, bold).
@@ -521,7 +580,8 @@ class MpNoteAction extends StatelessWidget {
       onTap: onPressed,
       semanticLabel: semanticLabel,
       builder: (context, hover, pressed) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 24),
+        constraints: BoxConstraints(
+            minHeight: math.max(24, context.mpLayout.minTarget)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -572,9 +632,8 @@ class MpSwitch extends StatelessWidget {
       child: MpPressable(
         onTap: enabled ? () => onChanged!(!value) : null,
         tooltip: tooltip,
-        builder: (context, hover, pressed) => Opacity(
-          opacity: enabled ? 1 : 0.55,
-          child: AnimatedContainer(
+        builder: (context, hover, pressed) {
+          Widget track = AnimatedContainer(
             duration: MacPoolMetrics.duration2,
             curve: MacPoolMetrics.easeStandard,
             width: 40,
@@ -593,8 +652,16 @@ class MpSwitch extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-          ),
-        ),
+          );
+          // Touch screens: the track in a 48 x 44 target.
+          if (context.mpLayout.touch) {
+            track = SizedBox(
+                width: 48,
+                height: MacPoolLayout.touchTarget,
+                child: Center(child: track));
+          }
+          return Opacity(opacity: enabled ? 1 : 0.55, child: track);
+        },
       ),
     );
   }
@@ -700,7 +767,8 @@ class MpBlock extends StatelessWidget {
       child: Text(title, style: context.mpText.headline),
     );
     return Container(
-      padding: const EdgeInsets.all(20),
+      // The design's `.android .block`: 16 on a phone.
+      padding: EdgeInsets.all(context.mpLayout.phone ? 16 : 20),
       decoration: BoxDecoration(
         color: t.surface,
         borderRadius: BorderRadius.circular(MacPoolMetrics.radiusLg),
@@ -712,15 +780,25 @@ class MpBlock extends StatelessWidget {
           children: [
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 32),
-              child: Row(
-                children: [
-                  Expanded(child: heading),
-                  if (trailing != null) ...[
-                    const SizedBox(width: 12),
-                    trailing!,
-                  ],
-                ],
-              ),
+              // A phone: the trailing part goes under the title when both
+              // do not fit.
+              child: context.mpLayout.phone && trailing != null
+                  ? Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [heading, trailing!],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: heading),
+                        if (trailing != null) ...[
+                          const SizedBox(width: 12),
+                          trailing!,
+                        ],
+                      ],
+                    ),
             ),
             for (final c in children) ...[SizedBox(height: gap), c],
           ],
@@ -793,7 +871,7 @@ class _MpCopyButtonState extends State<MpCopyButton> {
         label: s[S.copied],
         excludeSemantics: true,
         child: Container(
-          height: 32,
+          height: math.max(32, context.mpLayout.minTarget),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           alignment: Alignment.center,
           child: Row(
@@ -863,33 +941,49 @@ class _MpCredentialRowState extends State<MpCredentialRow> {
           )
         : Text(widget.value,
             maxLines: 1, overflow: TextOverflow.ellipsis, style: valueStyle);
+    final buttons = [
+      if (widget.secret)
+        MpIconButton(
+          icon: _revealed ? MacPoolIcons.eyeOff : MacPoolIcons.eye,
+          label: _revealed ? s[S.hidePassword] : s[S.showPassword],
+          onPressed: () => setState(() => _revealed = !_revealed),
+        ),
+      MpCopyButton(
+        read: () => widget.value,
+        label: s.f(S.copyItem, {'item': widget.label}),
+      ),
+    ];
+    final labelText = Text(widget.label,
+        style: text.callout.copyWith(color: t.textSecondary));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(widget.label,
-                  style: text.callout.copyWith(color: t.textSecondary)),
-            ),
-            const SizedBox(width: 12),
-            Flexible(flex: 2, child: Align(
-              alignment: Alignment.centerRight,
-              child: value,
-            )),
-            const SizedBox(width: 4),
-            if (widget.secret)
-              MpIconButton(
-                icon: _revealed ? MacPoolIcons.eyeOff : MacPoolIcons.eye,
-                label: _revealed ? s[S.hidePassword] : s[S.showPassword],
-                onPressed: () => setState(() => _revealed = !_revealed),
+        // A phone: the label above, the value with its buttons under it, so
+        // that a long value is not cut off.
+        if (context.mpLayout.phone) ...[
+          labelText,
+          Row(
+            children: [
+              Expanded(
+                child: Align(alignment: Alignment.centerLeft, child: value),
               ),
-            MpCopyButton(
-              read: () => widget.value,
-              label: s.f(S.copyItem, {'item': widget.label}),
-            ),
-          ],
-        ),
+              const SizedBox(width: 4),
+              ...buttons,
+            ],
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(child: labelText),
+              const SizedBox(width: 12),
+              Flexible(flex: 2, child: Align(
+                alignment: Alignment.centerRight,
+                child: value,
+              )),
+              const SizedBox(width: 4),
+              ...buttons,
+            ],
+          ),
         if (widget.hint != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -978,7 +1072,7 @@ class MpPoints extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(6, 10, 10, 0),
                 child: MpDot(color: t.textSecondary, size: 4),
               ),
-              Expanded(child: Text(points[i], style: style)),
+              Expanded(child: mpParagraph(context, points[i], style: style)),
             ],
           ),
         ],
@@ -1075,6 +1169,8 @@ class MpSegmented<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.mp;
     final text = context.mpText;
+    // A phone: the segments share the width and their labels may wrap.
+    final phone = context.mpLayout.phone;
     return Semantics(
       label: semanticLabel,
       container: semanticLabel != null,
@@ -1082,13 +1178,16 @@ class MpSegmented<T> extends StatelessWidget {
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: t.fill,
-          borderRadius: BorderRadius.circular(MacPoolMetrics.radiusFull),
+          borderRadius: BorderRadius.circular(
+              phone ? MacPoolMetrics.radiusLg : MacPoolMetrics.radiusFull),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: _intrinsicHeightIf(phone, Row(
+          mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment:
+              phone ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
           children: [
             for (final seg in segments)
-              Semantics(
+              _expandIf(phone, Semantics(
                 key: seg.key,
                 selected: seg.value == value,
                 inMutuallyExclusiveGroup: true,
@@ -1105,7 +1204,9 @@ class MpSegmented<T> extends StatelessWidget {
                         chosen || hover ? t.text : t.textSecondary;
                     return AnimatedContainer(
                       duration: MacPoolMetrics.duration2,
-                      constraints: const BoxConstraints(minHeight: 28),
+                      constraints: BoxConstraints(
+                          minHeight:
+                              math.max(28, context.mpLayout.minTarget)),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
@@ -1114,38 +1215,56 @@ class MpSegmented<T> extends StatelessWidget {
                             : hover
                                 ? t.hover
                                 : null,
-                        borderRadius:
-                            BorderRadius.circular(MacPoolMetrics.radiusFull),
+                        borderRadius: BorderRadius.circular(phone
+                            ? MacPoolMetrics.radiusMd
+                            : MacPoolMetrics.radiusFull),
                         boxShadow: chosen ? t.elevThumb : null,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           if (seg.icon != null) ...[
                             MacPoolIcon(seg.icon!, size: 14, color: color),
                             const SizedBox(width: 4),
                           ],
-                          ExcludeSemantics(
-                            child: Text(seg.label,
-                                maxLines: 1,
-                                style: text.footnote.copyWith(
-                                    color: color,
-                                    height: 1.35,
-                                    fontWeight: chosen
-                                        ? MacPoolMetrics.weightSemibold
-                                        : MacPoolMetrics.weightNormal)),
+                          _expandIf(
+                            phone,
+                            ExcludeSemantics(
+                              child: Text(seg.label,
+                                  maxLines: phone ? 2 : 1,
+                                  textAlign: TextAlign.center,
+                                  style: text.footnote.copyWith(
+                                      color: color,
+                                      height: 1.35,
+                                      fontWeight: chosen
+                                          ? MacPoolMetrics.weightSemibold
+                                          : MacPoolMetrics.weightNormal)),
+                            ),
+                            flexible: true,
                           ),
                         ],
                       ),
                     );
                   },
                 ),
-              ),
+              )),
           ],
-        ),
+        )),
       ),
     );
   }
+}
+
+/// [child] in an [IntrinsicHeight] when [wrap] (a row that stretches its
+/// children to the tallest).
+Widget _intrinsicHeightIf(bool wrap, Widget child) =>
+    wrap ? IntrinsicHeight(child: child) : child;
+
+/// [child] in an [Expanded] (or, [flexible], a [Flexible]) when [expand].
+Widget _expandIf(bool expand, Widget child, {bool flexible = false}) {
+  if (!expand) return child;
+  return flexible ? Flexible(child: child) : Expanded(child: child);
 }
 
 /// `.option`: a radio choice in a bordered row.
@@ -1202,10 +1321,17 @@ class MpOption extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(label,
-                    style: text.callout.copyWith(
-                        fontWeight: MacPoolMetrics.weightSemibold)),
-                const Spacer(),
+                // A phone: the label wraps rather than overflow.
+                _expandIf(
+                  context.mpLayout.phone,
+                  Text(label,
+                      style: text.callout.copyWith(
+                          fontWeight: MacPoolMetrics.weightSemibold)),
+                ),
+                if (context.mpLayout.phone)
+                  const SizedBox(width: 12)
+                else
+                  const Spacer(),
                 if (trailing != null)
                   Text(trailing!, style: text.callout),
               ],
@@ -1334,3 +1460,68 @@ class MpLineSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// A paragraph that does not leave a word or a character or two alone on
+/// its last line: when it would, it is laid out a little narrower so that
+/// the lines come out more even (CSS `text-wrap: balance`, which Flutter
+/// lacks). Used on a phone, where narrow columns make such lines common.
+class MpBalancedText extends StatelessWidget {
+  const MpBalancedText(this.text, {super.key, this.style, this.textAlign});
+
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final align = textAlign ?? TextAlign.start;
+    Widget plain() => Text(text, style: style, textAlign: textAlign);
+    return LayoutBuilder(builder: (context, c) {
+      if (!c.hasBoundedWidth || c.maxWidth <= 0) return plain();
+      final merged = DefaultTextStyle.of(context).style.merge(style);
+      final scaler = MediaQuery.textScalerOf(context);
+      final direction = Directionality.of(context);
+      List<LineMetrics> lines(double width) {
+        final p = TextPainter(
+          text: TextSpan(text: text, style: merged),
+          textDirection: direction,
+          textScaler: scaler,
+          textAlign: align,
+        )..layout(maxWidth: width);
+        final m = p.computeLineMetrics();
+        p.dispose();
+        return m;
+      }
+
+      final full = lines(c.maxWidth);
+      if (full.length < 2 || full.last.width > c.maxWidth * 0.25) {
+        return plain();
+      }
+      // The narrowest width that keeps the number of lines.
+      var lo = c.maxWidth * 0.6, hi = c.maxWidth;
+      for (var i = 0; i < 12; i++) {
+        final mid = (lo + hi) / 2;
+        if (lines(mid).length == full.length) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      }
+      final box = SizedBox(width: math.min(c.maxWidth, hi + 1), child: plain());
+      return Align(
+        widthFactor: 1,
+        alignment: align == TextAlign.center
+            ? Alignment.topCenter
+            : AlignmentDirectional.topStart,
+        child: box,
+      );
+    });
+  }
+}
+
+/// [text] as an [MpBalancedText] on a phone, else a plain [Text].
+Widget mpParagraph(BuildContext context, String text,
+        {TextStyle? style, TextAlign? textAlign, Key? key}) =>
+    context.mpLayout.phone
+        ? MpBalancedText(text, key: key, style: style, textAlign: textAlign)
+        : Text(text, key: key, style: style, textAlign: textAlign);

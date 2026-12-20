@@ -4,6 +4,7 @@ import 'package:flutter_hbb/macpool/state/state.dart';
 
 import 'format.dart';
 import 'icons.dart';
+import 'layout.dart';
 import 'machine_card.dart';
 import 'machine_list.dart';
 import 'portal_failure.dart';
@@ -550,17 +551,37 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            title,
-                            if (unread)
-                              MpDot(
-                                  key: ValueKey('macpool-unread-${e.id}'),
-                                  color: t.accent),
-                          ],
-                        ),
+                        // A phone: the unread dot follows the title's last
+                        // word instead of wrapping onto a line of its own.
+                        child: context.mpLayout.phone
+                            ? Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(text: info.title),
+                                  if (unread)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 8),
+                                        child: MpDot(
+                                            key: ValueKey(
+                                                'macpool-unread-${e.id}'),
+                                            color: t.accent),
+                                      ),
+                                    ),
+                                ]),
+                                style: title.style,
+                              )
+                            : Wrap(
+                                spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  title,
+                                  if (unread)
+                                    MpDot(
+                                        key: ValueKey('macpool-unread-${e.id}'),
+                                        color: t.accent),
+                                ],
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Padding(

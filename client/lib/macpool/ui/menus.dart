@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'icons.dart';
+import 'layout.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -34,7 +35,8 @@ Future<T?> showMpMenu<T>(
   final rect = topLeft & box.size;
   final t = anchorContext.mp;
   final text = anchorContext.mpText;
-  final itemHeight = 36.0;
+  // Touch screens: rows of 48.
+  final itemHeight = anchorContext.mpLayout.touch ? 48.0 : 36.0;
   final menuHeight = items.length * itemHeight + 16;
   final position = RelativeRect.fromRect(
     above
@@ -107,7 +109,10 @@ class LanguagePicker extends StatelessWidget {
         builder: (context, hover, pressed) {
           final color = hover ? t.text : t.textSecondary;
           return ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
+            constraints: BoxConstraints(
+                minHeight: context.mpLayout.touch
+                    ? MacPoolLayout.touchTarget
+                    : 32),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -118,9 +118,27 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  List<Widget> _notices(BuildContext context) {
+  List<Widget> _notices(BuildContext context) => shellNotices(
+        context,
+        session: widget.session,
+        dismissedVersion: _dismissedVersion,
+        onDismissUpdate: (v) => setState(() => _dismissedVersion = v),
+        onOpenDownload: widget.onOpenDownload,
+      );
+}
+
+/// The notes every signed-in page shows under its head: the account is
+/// suspended, the token could not be saved, a new version is available
+/// (until [dismissedVersion] is that version; dismissing calls
+/// [onDismissUpdate] with it).
+List<Widget> shellNotices(
+  BuildContext context, {
+  required SessionController session,
+  required String? dismissedVersion,
+  required ValueChanged<String?> onDismissUpdate,
+  required ValueChanged<String> onOpenDownload,
+}) {
     final s = context.s;
-    final session = widget.session;
     final notices = <Widget>[];
     final account = session.account;
     if (account?.suspended != null) {
@@ -139,7 +157,7 @@ class _AppShellState extends State<AppShell> {
     }
     final latest = session.config?.latestVersion;
     final url = session.downloadUrl;
-    if (session.updateAvailable && latest != _dismissedVersion) {
+    if (session.updateAvailable && latest != dismissedVersion) {
       notices.add(KeyedSubtree(
         key: const ValueKey('macpool-update-available'),
         child: MpNote(
@@ -150,14 +168,14 @@ class _AppShellState extends State<AppShell> {
               label: s[S.download],
               semanticLabel: '${s[S.download]} (${s[S.opensInBrowser]})',
               trailingIcon: MacPoolIcons.arrowUpRight,
-              onPressed: url == null ? null : () => widget.onOpenDownload(url),
+              onPressed: url == null ? null : () => onOpenDownload(url),
             ),
             MpIconButton(
               icon: MacPoolIcons.x,
               label: s[S.dismiss],
               size: 24,
               color: DefaultTextStyle.of(context).style.color,
-              onPressed: () => setState(() => _dismissedVersion = latest),
+              onPressed: () => onDismissUpdate(latest),
             ),
           ],
           child: Text(s.f(S.updateAvailable, {'version': latest ?? ''})),
@@ -165,7 +183,6 @@ class _AppShellState extends State<AppShell> {
       ));
     }
     return notices;
-  }
 }
 
 class _Rail extends StatelessWidget {
