@@ -84,7 +84,8 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     final installOptions = jsonDecode(bind.installInstallOptions());
     startmenu.value = installOptions['STARTMENUSHORTCUTS'] != '0';
     desktopicon.value = installOptions['DESKTOPSHORTCUTS'] != '0';
-    printer.value = installOptions['PRINTER'] == '1';
+    // MacPool Remote: a controller-only client installs no printer; the option stays off
+    // (and is not probed) whatever an earlier installation saved.
   }
 
   Future<void> _loadPrinterStatus() async {
@@ -211,7 +212,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   .marginOnly(bottom: 7),
               Option(desktopicon, label: 'Create desktop icon')
                   .marginOnly(bottom: 7),
-              Option(printer, label: 'Install {$appName} Printer'),
+              // MacPool Remote: no "Install ... Printer" option (controller only).
               Container(
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -228,25 +229,33 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(translate('agreement_tip'))
+                          // MacPool Remote: MacPool's terms of service and privacy policy
+                          // (public portal pages) instead of RustDesk's page. English is the
+                          // key itself; src/lang/cn.rs has the Chinese.
+                          Text(translate('By installing, you accept the terms of service and the privacy policy.'))
                               .marginOnly(bottom: em),
-                          InkWell(
-                            hoverColor: Colors.transparent,
-                            onTap: () => launchUrlString(
-                                'https://rustdesk.com/privacy.html'),
-                            child: Tooltip(
-                              message: 'https://rustdesk.com/privacy.html',
-                              child: Row(children: [
-                                Icon(Icons.launch_outlined, size: 16)
-                                    .marginOnly(right: 5),
-                                Text(
-                                  translate('End-user license agreement'),
-                                  style: const TextStyle(
-                                      decoration: TextDecoration.underline),
-                                )
-                              ]),
-                            ),
-                          ),
+                          Row(children: [
+                            for (final link in const {
+                              'Terms of service': 'https://macpool.io/terms',
+                              'Privacy policy': 'https://macpool.io/privacy',
+                            }.entries)
+                              InkWell(
+                                hoverColor: Colors.transparent,
+                                onTap: () => launchUrlString(link.value),
+                                child: Tooltip(
+                                  message: link.value,
+                                  child: Row(children: [
+                                    Icon(Icons.launch_outlined, size: 16)
+                                        .marginOnly(right: 5),
+                                    Text(
+                                      translate(link.key),
+                                      style: const TextStyle(
+                                          decoration: TextDecoration.underline),
+                                    )
+                                  ]),
+                                ),
+                              ).marginOnly(right: 2 * em),
+                          ]),
                         ],
                       )
                     ],

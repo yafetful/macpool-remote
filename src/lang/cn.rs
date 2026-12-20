@@ -159,6 +159,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("agreement_tip", "开始安装即表示接受许可协议。"),
         ("Accept and Install", "同意并安装"),
         ("End-user license agreement", "用户协议"),
+        // MacPool Remote: the install page's agreement line and its links.
+        ("By installing, you accept the terms of service and the privacy policy.", "开始安装即表示接受服务条款和隐私政策。"),
+        ("Terms of service", "服务条款"),
+        ("Privacy policy", "隐私政策"),
         ("Generating ...", "正在生成..."),
         ("Your installation is lower version.", "你安装的版本比当前运行的低。"),
         ("not_close_tcp_tip", "请在使用隧道的时候，不要关闭本窗口"),

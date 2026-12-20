@@ -129,6 +129,10 @@ pub const SET_FOREGROUND_WINDOW: &'static str = "SET_FOREGROUND_WINDOW";
 const REG_NAME_INSTALL_DESKTOPSHORTCUTS: &str = "DESKTOPSHORTCUTS";
 const REG_NAME_INSTALL_STARTMENUSHORTCUTS: &str = "STARTMENUSHORTCUTS";
 pub const REG_NAME_INSTALL_PRINTER: &str = "PRINTER";
+// MacPool Remote: the product version written to the uninstall entry ("Apps & features").
+// crate::VERSION stays RustDesk's: peers see it, and BuildDate (not a version) is what
+// upstream compares with an installed copy.
+const MACPOOL_APP_VERSION: &str = "2.0.0";
 const REG_NAME_MSI_PRODUCT_CODE: &str = "MsiProductCode";
 const REG_NAME_UNINSTALL_STRING: &str = "UninstallString";
 const REG_NAME_WINDOWS_INSTALLER: &str = "WindowsInstaller";
@@ -1395,7 +1399,9 @@ pub fn get_install_options() -> String {
 }
 
 pub fn get_silent_install_options(printer_override: Option<bool>) -> &'static str {
-    if !is_win_10_or_greater() {
+    // MacPool Remote: a controller-only client installs no printer (and does not probe for
+    // one), whatever printer=1 or an earlier installation says.
+    if !is_win_10_or_greater() || config::is_outgoing_only() {
         return "desktopicon startmenu";
     }
 
@@ -1662,8 +1668,15 @@ fn get_after_install(
     netsh advfirewall firewall add rule name=\"{app_name} Service\" dir=in action=allow program=\"{exe}\" enable=yes
     )
     {create_service}
-    reg add HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1
-    ", create_service=get_create_service(&exe))
+    {software_sas}
+    ", create_service=get_create_service(&exe),
+    // MacPool Remote: only a service that is controlled sends Ctrl+Alt+Del; a controller-only
+    // client leaves this machine-wide policy alone.
+    software_sas = if config::is_outgoing_only() {
+        ""
+    } else {
+        "reg add HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1"
+    })
 }
 
 pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> ResultType<()> {
@@ -1684,7 +1697,8 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     let mut version_major = "0";
     let mut version_minor = "0";
     let mut version_build = "0";
-    let versions: Vec<&str> = crate::VERSION.split(".").collect();
+    // MacPool Remote: VersionMajor/Minor/Build of the uninstall entry, from the app's version
+    let versions: Vec<&str> = MACPOOL_APP_VERSION.split(".").collect();
     if versions.len() > 0 {
         version_major = versions[0];
     }
@@ -1847,7 +1861,8 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
         display_icon = shortcut_icon_location.as_deref().unwrap_or(exe.as_str()),
         display_name = hbb_common::config::APP_DISPLAY_NAME,
         nested_exe = escape_nested_cmd_ampersands(&exe),
-        version = crate::VERSION.replace("-", "."),
+        // MacPool Remote: DisplayVersion and Version of the uninstall entry
+        version = MACPOOL_APP_VERSION,
         build_date = crate::BUILD_DATE,
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },

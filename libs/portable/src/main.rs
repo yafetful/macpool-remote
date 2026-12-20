@@ -283,7 +283,10 @@ fn main() -> Result<(), String> {
         }
         i += 1;
     }
-    let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");
+    // MacPool Remote: this packed exe is the installer whatever the browser named the
+    // download. The installed app and a build folder start the inner exe directly, never
+    // this packer; arguments such as --silent-install are passed through as before.
+    let click_setup = args.is_empty();
     #[cfg(windows)]
     let quick_support = args.is_empty() && win::is_quick_support_exe(&arg_exe);
     #[cfg(not(windows))]

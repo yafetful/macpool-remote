@@ -78,8 +78,36 @@ lazy_static::lazy_static! {
     pub static ref OVERWRITE_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
     pub static ref DEFAULT_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
     pub static ref OVERWRITE_LOCAL_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
-    pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
-    pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = Default::default();
+    // MacPool Remote: built in, what upstream's signed custom-client file (custom.txt) carries
+    // for an "outgoing only" client. read_custom_client() only inserts into these maps.
+    pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(
+        [
+            // Controller only: no ID registration, no incoming connections, no service.
+            ("conn-type", "outgoing"),
+            // No RustDesk account and no address book.
+            ("disable-account", "Y"),
+            ("disable-ab", "Y"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+    );
+    pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(
+        [
+            // No ID/relay/API server or key fields in the network settings.
+            ("hide-server-settings", "Y"),
+            // The controlled Mac must never be offered control of this computer.
+            ("hide-toolbar-switch-sides", "Y"),
+            // get_api_server() returns "": nothing is ever sent to admin.rustdesk.com.
+            ("register-device", "N"),
+            // No tray icon: it would only offer the service that a controller never runs
+            // (the Windows installer starts "--tray" once after installing).
+            ("hide-tray", "Y"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+    );
 }
 
 #[cfg(target_os = "android")]

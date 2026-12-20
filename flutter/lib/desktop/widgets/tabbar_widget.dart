@@ -526,7 +526,9 @@ class _DesktopTabState extends State<DesktopTab>
     return Column(children: [
       Obx(() {
         if (stateGlobal.showTabBar.isTrue &&
-            !(kUseCompatibleUiMode && isHideSingleItem())) {
+            // MacPool Remote: the main window's home draws its own title bar.
+            !((kUseCompatibleUiMode || tabType == DesktopTabType.main) &&
+                isHideSingleItem())) {
           final showBottomDivider = _showTabBarBottomDivider(tabType);
           return SizedBox(
             height: _kTabBarHeight,
