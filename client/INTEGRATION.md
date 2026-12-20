@@ -17,7 +17,8 @@ Every statement carries one of these marks:
 When this document was first written nothing had run in a real build. Since then sign-in, the
 machine list, secure storage and one-click connection have worked in real builds on macOS and
 Windows (test runs outside this document; the marks in items 1 to 8 were not all updated).
-Items 9 and 10 have not been run in a real build.
+Items 9 and 10 have not been run in a real build; item 12 (the Windows installer) has not been
+built.
 
 ## How the changes are carried
 
@@ -46,6 +47,11 @@ Its edits, all exact-text against 1.5.5 [analysed for the Dart ones]:
    `flutter/lib/desktop/pages/remote_page.dart` (`_RemotePageState.dispose`): one call each to
    `MacPoolSessionReport` (`host/session_report.dart`), which tells the main window about a
    session's errors, logins and end (item 9). Upstream's behaviour is unchanged.
+8. Windows only (item 12): `libs/portable/src/main.rs` (the packed exe opens the install page
+   under any file name), `flutter/lib/desktop/pages/install_page.dart` (MacPool's terms and
+   privacy links, no printer option), `src/lang/cn.rs` (Chinese for the new agreement line),
+   `src/platform/windows.rs` (no printer in a silent install, the uninstall entry's version,
+   no `SoftwareSASGeneration` policy). Rust in the main crate: **not compiled here**.
 
 The host directory is the only part of `lib/macpool` that imports RustDesk code, and only in
 `host_app.dart` (through `rustdesk_bridge.dart`), `host_home.dart`, `rustdesk_bridge.dart`,
@@ -59,15 +65,18 @@ which need their platform).
 
 Analysis results on fresh copies of the 1.5.5 tree (`git archive 1.5.5` plus the `hbb_common`
 submodule at its 1.5.5 commit) with `rebrand.py <tree> macos` and `rebrand.py <tree> windows`
-applied (`--check` afterwards: 0 pending, 126 in place for macOS, 141 for Windows), compared with
-an unedited 1.5.5 copy [analysed]:
+applied (`--check` afterwards: 0 pending, 126 in place for macOS, 151 for Windows; a second
+apply changes nothing), compared with an unedited 1.5.5 copy [analysed]:
 
 - `flutter analyze --no-pub lib/macpool`: no issues (both trees); the overlay's own tests and
   analysis (`client/tool/run_tests.sh`) also pass.
 - The edited RustDesk files (`common.dart`, `main.dart`, `desktop_tab_page.dart`,
-  `remote_tab_page.dart`, `tabbar_widget.dart`, `models/model.dart`, `remote_page.dart`):
-  39 issues, the same 39 (by file, message and rule) as in the unedited files (upstream's own
-  infos and one warning), on both trees.
+  `remote_tab_page.dart`, `tabbar_widget.dart`, `models/model.dart`, `remote_page.dart`,
+  `install_page.dart`): 40 issues, the same 40 (by file, message and rule) as in the unedited
+  files (upstream's own infos and one warning), on both trees.
+- Rust that can be checked on Linux: `libs/hbb_common` (`cargo check --offline -p hbb_common`)
+  and the packer `libs/portable` (`cargo check --offline`; its Windows-only code is not compiled
+  there; the edit adds two "unused `arg_exe`" warnings that exist only on non-Windows targets).
 - Whole app, `flutter analyze --no-pub lib` (macOS tree): 283 issues, 0 errors, 4 warnings; per
   file identical to unedited 1.5.5.
 
@@ -237,6 +246,7 @@ regardless of load order:
 | BUILTIN_SETTINGS | `hide-server-settings` | `Y` | no ID/relay/API server and key fields (item 4) |
 | BUILTIN_SETTINGS | `hide-toolbar-switch-sides` | `Y` | the Mac must not get control of this computer |
 | BUILTIN_SETTINGS | `register-device` | `N` | `get_api_server()` returns "" (item 4) |
+| BUILTIN_SETTINGS | `hide-tray` | `Y` | no tray icon: it only offers "Stop service"; the Windows installer starts `--tray` once after installing (item 12). Read only in `src/tray.rs`; `hbb_common` compiles with it |
 
 `read_custom_client()` only inserts, so these values stay unless a file signed with RustDesk's key
 overrides them [read].
@@ -628,11 +638,177 @@ and the customer see (User-Agent, sign-in request, update checks, About). The Ab
 RustDesk version comes from `bind.mainGetVersion()` at run time. Rebrand edit 6 sets the Flutter
 version to `2.0.0+74` (build number above the 1.5.5 builds' 73), so Finder and Windows file
 properties say 2.0.0. `Cargo.toml` is not touched, so peers keep seeing 1.5.5. Tests assert the
-constant and the User-Agent.
+constant and the User-Agent. Windows "Apps & features" shows 2.0.0 too (item 12; not compiled).
 
-**Risks**: Windows Add/Remove Programs still shows 1.5.5 (from `crate::VERSION`) [read]; changing
-it means editing `src/platform/windows.rs` (not done). Two places hold "2.0.0" (the Dart constant
-and the pubspec edit in `rebrand_client.py`); keep them in step.
+**One source**: `APP_VERSION` in `rebrand/rebrand_client.py` feeds the pubspec edit and the
+uninstall entry's version on Windows. The Dart constant cannot be generated (the overlay's tests
+read it), so the rebrand stops with an error when `kMacPoolAppVersion` differs from
+`APP_VERSION`: change both together.
+
+## 12. Windows: the shipped exe is the installer
+
+Windows ships as an installed app, because the `macpoolremote://` scheme is registered only by
+installing (item 6). The exe we ship is upstream's packed portable exe; these changes make it
+behave as the installer. Everything in this item is from reading the 1.5.5 source; none of it
+has been compiled for Windows or run.
+
+### How the packed exe starts the app [read]
+
+- The packer (`libs/portable`, `generate.py`) wraps the Release folder. Its `main()`
+  (`libs/portable/src/main.rs`) extracts it to `%LOCALAPPDATA%\macpoolremote\` (`setup`,
+  `app_dir_name`: named after the inner exe), rewriting the folder when the packer's timestamp
+  differs or when `clear` is set; it then starts `%LOCALAPPDATA%\macpoolremote\MacPoolRemote.exe`
+  (`execute`) with its own arguments, or with `--install` / `--quick_support` if it chose one,
+  and the environment variable `RUSTDESK_APPNAME` = its own file name; then it exits.
+- What each process sees as `arg_exe` (`argv[0]`):
+
+  | Started as | Process that decides | `arg_exe` | Arguments |
+  |---|---|---|---|
+  | The downloaded exe, any name | packer `main()` | the downloaded file, e.g. `…\MacPoolRemote-2.0.0-x86_64 (1).exe` | none on a double click |
+  | … which then starts the inner exe | `core_main()` (`src/core_main.rs`) | `%LOCALAPPDATA%\macpoolremote\MacPoolRemote.exe` | what the packer passed |
+  | The installed app (shortcut, link handler) | `core_main()` | `<install folder>\MacPoolRemote.exe` | none, or the link |
+  | The unpacked Release folder (test runs) | `core_main()` | `…\Release\MacPoolRemote.exe` | none |
+
+- Upstream's rule lives in two places. The packer: `click_setup = args.is_empty() &&
+  arg_exe.ends_with("install.exe")` → `--install` on the inner exe's command line and a clean
+  re-extraction. `core_main`: `is_setup(&arg_exe)` (`src/common.rs`) → `--install` in the
+  arguments handed to Flutter; it only matters when the inner exe itself is named `…install.exe`,
+  which never happens here (it is always `MacPoolRemote.exe`).
+- The runner (`flutter/windows/runner/main.cpp`) hands its command line plus Rust's list to Dart;
+  `main.dart` runs `runInstallPage()` when the arguments contain `--install`. `--install` is on
+  the runner's allow-list for a second instance, so the page opens even while the app runs; any
+  other start without arguments only brings the running window forward.
+
+### The rule (rebrand edit 9a, packer only)
+
+**Started without arguments, the packed exe opens the install page, whatever its file name**
+(`let click_setup = args.is_empty();`). The installed app and a Release folder never go through
+the packer, so they start the app as before; with arguments (`--silent-install`,
+`--silent-install printer=0 debug`, …) the packer passes them through as before. The packer is
+the right place: it is the only process that knows it was the download, and `--install` on the
+command line is what the runner's allow-list and Dart read. Set in `core_main` instead, the flag
+would reach only Rust's list for Flutter, and with the app already running the runner would just
+bring the old window forward.
+
+Edge cases [read; not verified]:
+
+1. "Run without install" stays: upstream shows that button on this page (`Offstage(offstage:
+   bind.installShowRunWithoutInstall())`, and that function is false when the page was opened
+   with `--install`). It starts the inner exe with `--noinstall`: the portable app, without
+   links. Needed by customers without administrator rights. Every later start of the downloaded
+   exe shows the install page again.
+2. Started again after installing: the install page again (reinstall), not the app; the
+   customer opens the installed app from its shortcuts or a link.
+3. An older 2.0 installed: an upgrade. The page shows the saved folder (`InstallLocation`) and
+   shortcut choices. `install_me` (`src/platform/windows.rs`) first runs the uninstall script
+   (`get_uninstall(false, false)`): it kills every `MacPoolRemote.exe` but itself (an open main
+   window and its sessions close), deletes the scheme keys, firewall rules, uninstall entry,
+   install folder and shortcuts, then installs. User data stays (see the table).
+4. A 1.5.5 test build installed (same folder `C:\Program Files\MacPoolRemote`, same uninstall
+   entry `MacPoolRemote`, same scheme): the same upgrade. The uninstall script also stops and
+   deletes its `MacPoolRemote` service (`service_control_command("remove", …)` falls back to
+   `sc stop` / `sc delete` because the running exe is not the installed one) and deletes the
+   `MacPoolRemote Tray.lnk` startup shortcut; the install's `--uninstall-remote-printer` removes a
+   "MacPoolRemote Printer" and its port if one was installed (the shared driver stays, decision 5
+   in `rebrand_windows.py`). Left over from 1.5.5: `SoftwareSASGeneration` = 1 (no installer ever
+   removes it), the service's config under `C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\MacPoolRemote`,
+   and the 1.5.5 ID and password in `%APPDATA%\MacPoolRemote\config` (unused by a controller).
+5. A portable copy ("Run without install") still running from `%LOCALAPPDATA%\macpoolremote`
+   when the downloaded exe is started: the clean re-extraction cannot replace files in use, as
+   with upstream's `…install.exe` [not verified what the customer sees].
+6. Quick-support file names (`-qs-`) no longer mean anything to the packed exe (nothing to
+   support on a controller).
+7. Installing needs administrator rights (UAC prompt for the elevated script), as upstream.
+
+### Install page (rebrand edit 9b) [analysed]
+
+- Agreement: "By installing, you accept the terms of service and the privacy policy.", then two
+  links in upstream's link style, "Terms of service" → `https://macpool.io/terms` and "Privacy
+  policy" → `https://macpool.io/privacy` (the portal's public pages, constants in
+  `rebrand_client.py`). The Chinese texts go into `src/lang/cn.rs` and use the overlay's own words
+  for "terms of service" and "privacy policy".
+- Key or text: upstream's `agreement_tip` ("…you accept the license agreement.") and the link
+  label "End-user license agreement" are translated into about 40 languages through `translate()`
+  → `src/lang/*.rs`. New keys are cleaner than new text: the English sentence is its own key (no
+  entry needed in `en.rs`), `cn.rs` gets the Chinese, and every other language falls back to
+  English (`translate_locale`: language table, then the English table, then the key) instead of
+  showing a "license agreement" sentence next to links to terms and a privacy policy. zh-TW and
+  zh-HK locales use upstream's `tw.rs` and therefore see the English line. The sentence is short
+  on purpose: the column it sits in has no width limit (upstream layout), so a long line would
+  overflow rather than wrap.
+- Printer: the "Install … Printer" row is gone and `printer` is no longer read from the saved
+  `PRINTER` value, so it stays false: the page never probes (`is-printer-installed`) and never
+  passes `printer` to `install_me`. A silent install never installs or probes one either (edit
+  9c, `get_silent_install_options`), whatever `printer=1` or a saved value says.
+- `--uninstall-remote-printer` stays: with the printer off, `install_me` runs it on Windows 10 and
+  later, and uninstall runs it too. It is the only thing that removes a printer a 1.5.5 test
+  build may have added; where there is none it fails quietly (`allow_err`). It installs nothing
+  and, after decision 5, never removes the shared driver.
+- Layout and styling are upstream's otherwise.
+
+### Versions in the registry (rebrand edit 9d)
+
+| Value (uninstall entry, `HKLM\…\Uninstall\MacPoolRemote`) | Written by | Now | Why |
+|---|---|---|---|
+| `DisplayVersion` | `install_me` | 2.0.0 | shown by "Apps & features" |
+| `Version` (string) | `install_me` | 2.0.0 | product metadata; nothing in the 1.5.5 source reads it |
+| `VersionMajor` / `VersionMinor` / `VersionBuild` (DWORD) | `install_me` | 2 / 0 / 0 | product metadata for inventory tools; nothing in the source reads them |
+| `BuildDate` | `install_me` | unchanged | read by upstream: `is_installed_lower_version()` compares it with `BUILD_DATE` |
+| `DisplayName` / `Publisher` | `install_me` | MacPool Remote / MacPool | `rebrand_windows.py` |
+| `WindowsInstaller` = 0 | `install_me` | unchanged | not a version: marks an EXE install for the MSI checks |
+| The same values, plus the MSI entry's `DisplayVersion` | `update_me` | unchanged (1.5.5) | unreachable: the update check is disabled and `--update` runs only after a verified custom-client update. Change these too if updates are ever enabled |
+
+`crate::VERSION` stays 1.5.5. The value comes from `MACPOOL_APP_VERSION` in `windows.rs`, which
+the rebrand writes from `APP_VERSION` (item 11). The exe's file version is 2.0.0 (edit 6); the
+downloaded installer's own file version still comes from `libs/portable/Cargo.toml` (1.5.5).
+
+### What installing does on a customer's PC (2.0, controller only)
+
+Every line read in source (`install_me`, `get_after_install`, `get_uninstall`,
+`get_before_uninstall`, `run_after_run_cmds` in `src/platform/windows.rs`, the packer), not
+observed on a PC. The install commands run as one elevated script (`run_cmds`).
+
+| What | Details | Removed by uninstall |
+|---|---|---|
+| Install folder | default `%ProgramFiles%\MacPoolRemote` (a chosen folder is kept on upgrade): copy of the extracted Release folder (`MacPoolRemote.exe`, `librustdesk.dll`, Flutter DLLs, `data\`), `RuntimeBroker_macpoolremote.exe` (copy of the system's RuntimeBroker, for privacy mode), `Uninstall MacPoolRemote.lnk` | yes |
+| Extraction folder | `%LOCALAPPDATA%\macpoolremote\` (written by the packer, also for "Run without install") | no |
+| Installer script | a self-deleting script and staged shortcuts in a protected temporary folder | deleted by itself |
+| User data (written by the app, not the installer) | `%APPDATA%\MacPoolRemote\` (RustDesk config, peers, logs); `%APPDATA%\MacPool\MacPool Remote\` (DPAPI-encrypted sign-in, `cache.json`) | no |
+| Shortcuts | Start menu folder `%ProgramData%\Microsoft\Windows\Start Menu\Programs\MacPoolRemote\` (`MacPoolRemote.lnk`, `Uninstall MacPoolRemote.lnk`) if chosen; `%PUBLIC%\Desktop\MacPoolRemote.lnk` if chosen | yes |
+| Uninstall entry | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MacPoolRemote`: the values above plus `DisplayIcon`, `InstallLocation`, `UninstallString` (`"…\MacPoolRemote.exe" --uninstall`), `EstimatedSize` | yes |
+| URL scheme | `HKCR\macpoolremote` ("URL Protocol"; open command `"…\MacPoolRemote.exe" "%1"`) | yes |
+| File association | `HKCR\.macpoolremote`: the install choices (`DESKTOPSHORTCUTS`, `STARTMENUSHORTCUTS`, `PRINTER` = 0, `FIREWALLRULES`), `DefaultIcon`, open command `"…" --play "%1"` | yes |
+| Registry cleanup | deletes `HKCU\Software\Classes\<exe path>` (upstream's cleanup of an old registration) | n/a |
+| Firewall | two rules "MacPoolRemote Service" (inbound and outbound, allow, program = the installed exe), unless `FIREWALLRULES=0` was given or saved | yes |
+| Services | none (`get_create_service`, `get_import_config` return nothing for outgoing only); a 1.5.5 service is stopped and deleted | n/a |
+| Startup entries | none (no tray shortcut for outgoing only); a leftover `MacPoolRemote Tray.lnk` is deleted | yes |
+| Processes after installing | the installed app after 2 s (not with `--silent-install`); `MacPoolRemote.exe --tray`, which exits at once with `hide-tray` (item 3) | n/a |
+| Scheduled tasks | none | n/a |
+| Printer | none installed; a "MacPoolRemote Printer" and its port are removed if present; the shared driver is never touched | (same call) |
+| Drivers, certificates | none (virtual display drivers are installed only on demand, on a controlled side) | n/a |
+| Policy | `HKLM\…\Policies\System\SoftwareSASGeneration` = 1: written by upstream's installer; **not** for outgoing only (edit 9e) | upstream never removes it |
+
+Removed through the rebrand because a controller-only client should not install them: the tray
+icon (`hide-tray`), the printer (option and silent default) and the `SoftwareSASGeneration`
+policy (only a controlled side's service sends Ctrl+Alt+Del; upstream's `send_sas` also sets
+it temporarily when needed).
+
+**Left for a decision**
+
+1. Firewall rules: named "… Service" although no service exists, but they are per program and
+   cover the app itself: the controller binds UDP sockets on all interfaces for the NAT test and
+   hole punching (`src/common.rs`). Without the inbound rule Windows may ask "allow access" or
+   direct connections may succeed less often; this cannot be checked here, so they stay. The
+   installer already accepts `FIREWALLRULES=0` for none.
+2. The `.macpoolremote` file association (`--play`): opening such a file with the app running
+   becomes `macpoolremote://play/…`, which the links handler refuses; with the app not running,
+   `--play <path>` reaches upstream's `handleUriLink(cmdArgs:)`, which starts a session to that
+   name (upstream's password box). The key must stay (it carries the install choices); its open
+   command could be dropped. Not done.
+3. Uninstall leaves the user data, the extraction folder and the 1.5.5 leftovers listed above
+   (upstream behaviour). The sign-in file is DPAPI-encrypted for that Windows user.
+4. The downloaded installer still says 1.5.5 in its own file version (and in the name the
+   workflow gives it).
 
 ---
 
@@ -652,7 +828,8 @@ and the pubspec edit in `rebrand_client.py`); keep them in step.
 4. macOS arm64 uses Flutter 3.44.9: run `flutter analyze` on `lib/macpool` and the edited files
    there; this has only been done with 3.24.5.
 5. Generate the bridge as before (`src/flutter_ffi.rs` is unchanged).
-6. Windows: decide between the installer (needed for links) and the portable exe.
+6. Windows: ship the packed exe as the installer (decided; item 12). The workflow's packer step
+   stays as it is; the file name the workflow gives it no longer matters.
 
 ## Results of the first real builds (2026-12-20)
 
@@ -721,15 +898,57 @@ macOS (Apple silicon, signed with the Developer ID, notarized):
     shows the controller version 1.5.5.
 11. Block the built-in servers: connecting fails, no traffic to `*.rustdesk.com`.
 
-Windows (x86_64):
+Windows (x86_64), with the packed exe the workflow produces (item 12). Before installing, note
+`reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v SoftwareSASGeneration`.
 
-1. Portable exe: start, sign in (the link does nothing, polling completes the sign-in), connect.
-2. Installed: `HKCR\macpoolremote` exists, no service "MacPoolRemote", no tray autostart; both
-   links bring the window up from a browser, with the app running and not running.
-3. Title area: minimise, maximise, close (hides; quits when no session), resizing edges.
-4. `%APPDATA%\MacPool\MacPool Remote\macpool\secrets\*.secret` exist and contain no readable token;
-   restart stays signed in; another Windows user cannot use them.
-5. Items 4 to 11 of the macOS list; file properties say 2.0.0, Add/Remove Programs says 1.5.5.
+1. Fresh install from a renamed download, on a PC that never had MacPool Remote: rename the exe as
+   a browser does (`MacPoolRemote-2.0.0-x86_64 (1).exe`) and double-click it. Expected: the
+   extraction splash, then the install page (not the app): start menu and desktop options, **no**
+   printer option, the agreement line in English (Chinese on a Chinese system), "Terms of
+   service" and "Privacy policy" opening `https://macpool.io/terms` and `/privacy` in the
+   browser, "Run without install". Accept: UAC prompt, then the installed app opens; no tray icon
+   appears.
+2. Compare the PC with the table in item 12: install folder and shortcuts;
+   `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MacPoolRemote`;
+   `HKCR\macpoolremote`; `HKCR\.macpoolremote` with `PRINTER` = 0; two firewall rules
+   (`netsh advfirewall firewall show rule name="MacPoolRemote Service"`); `sc query MacPoolRemote`
+   finds nothing; no `MacPoolRemote Tray.lnk` in the common Startup folder;
+   `schtasks /query | findstr /i macpool` is empty; no "MacPoolRemote Printer" under Printers;
+   `SoftwareSASGeneration` as before installing. Report anything the table does not list.
+3. "Apps & features" and Control Panel → Programs and Features: "MacPool Remote", publisher
+   MacPool, version **2.0.0**; the uninstall key shows `DisplayVersion` and `Version` 2.0.0,
+   `VersionMajor` 2, `VersionMinor` 0, `VersionBuild` 0. The installed exe's file properties
+   say 2.0.0; Settings → About shows RustDesk 1.5.5; a peer's connection log shows the controller
+   version 1.5.5.
+4. Links from a browser, with the app running (window in front, behind, minimised, closed to
+   hidden) and with it not running: `macpoolremote://signed-in` and `macpoolremote://paid` (the
+   portal's pages, or typed into the address bar) bring the window up and re-check the sign-in /
+   payment; note the browser's prompt.
+5. Test runs: the Release folder's `MacPoolRemote.exe` still starts the app, not the install
+   page.
+6. "Run without install": the app runs from `%LOCALAPPDATA%\macpoolremote` (sign-in completes by
+   polling); starting the download again shows the install page again.
+7. Upgrade over a 1.5.5 test build (installed, its service running and tray icon shown; if
+   possible with its printer option ticked): start the 2.0 download; the page shows the old
+   folder; install. Expected: service `MacPoolRemote` gone, tray icon and its startup shortcut
+   gone, "MacPoolRemote Printer" gone, one entry in "Apps & features" saying 2.0.0, links open
+   2.0. Note what remains (`SoftwareSASGeneration`, the service's config under
+   `C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\MacPoolRemote`).
+8. Upgrade over 2.0 with the app open and a session running: both close, the install completes,
+   the app reopens still signed in.
+9. Start the download while the installed app runs: the install page opens (not only the running
+   window).
+10. Silent: from an elevated prompt, `"<download>.exe" --silent-install` on a clean PC: no page,
+    the "Installation Successful!" notification, the result of item 2 with both shortcuts, the
+    app is not started. `--silent-install printer=1` installs no printer either.
+11. Uninstall from "Apps & features": everything the table marks "yes" is gone (folder,
+    shortcuts, uninstall entry, both `HKCR` keys, firewall rules) and nothing new remains; what it
+    marks "no" stays (`%APPDATA%\MacPoolRemote`, `%APPDATA%\MacPool\MacPool Remote`,
+    `%LOCALAPPDATA%\macpoolremote`). Links then do nothing.
+12. Title area: minimise, maximise, close (hides; quits when no session), resizing edges.
+13. `%APPDATA%\MacPool\MacPool Remote\macpool\secrets\*.secret` exist and contain no readable
+    token; restart stays signed in; another Windows user cannot use them.
+14. Items 4 to 11 of the macOS list.
 
 Session outcome and device code (items 9 and 10), on macOS and on Windows. Use the test portal's
 order that carries a real Mac's connection details, a second machine you may disconnect, and a

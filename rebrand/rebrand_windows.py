@@ -14,6 +14,9 @@ macpoolremote: (HKCR\\macpoolremote, HKCR\\.macpoolremote), firewall rules "MacP
 startup shortcut "MacPoolRemote Tray.lnk", printer/port "MacPoolRemote Printer", privacy-mode broker
 RuntimeBroker_macpoolremote.exe, portable extraction to %LOCALAPPDATA%\\macpoolremote. Most of these
 already follow APP_NAME upstream (crate::get_app_name()); this module covers the rest.
+With the 2.0 client (rebrand_client.py, applied after this module) the client is controller only,
+so its installer creates no service, startup shortcut or printer and does not set
+SoftwareSASGeneration; what it does write is listed in client/INTEGRATION.md, section 12.
 
 Goal for the Windows-only edits: MacPool Remote and an official RustDesk can be installed side by
 side, and neither installer/uninstaller touches the other's files, services, drivers or registry.

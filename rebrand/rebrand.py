@@ -62,10 +62,11 @@ class Context:
     """Edit helpers handed to the platform modules. Paths are relative to the source tree and use
     forward slashes. Files are read and written as UTF-8 with their line endings preserved."""
 
-    def __init__(self, tree, check_only=False):
+    def __init__(self, tree, check_only=False, platform=None):
         self.tree = Path(tree).resolve()
         self.assets = HERE / "assets"
         self.check_only = check_only
+        self.platform = platform  # macos / windows / android, for edits that differ by platform
         self.applied = 0
         self.already = 0
         self.pending = []
@@ -154,6 +155,10 @@ class Context:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(src, dst)
             self._done(f"{tree_rel}/{rel}", f"copy {repo_rel}/{rel}", not same)
+
+    def error(self, message):
+        """An error that stops the run (for checks of the modules' own inputs)."""
+        return RebrandError(message)
 
     def require(self, rel, text, what=None):
         """Fail unless `text` is present (a guard for assumptions other edits rely on)."""
@@ -327,7 +332,7 @@ def main(argv):
     if platform == "client":
         print("error: 'client' is not a platform (it is applied with macos and windows)", file=sys.stderr)
         return 2
-    ctx = Context(tree, check_only)
+    ctx = Context(tree, check_only, platform)
     if not (ctx.tree / "libs/hbb_common/src/config.rs").is_file():
         print(f"error: {ctx.tree} is not a RustDesk tree with submodules", file=sys.stderr)
         return 1

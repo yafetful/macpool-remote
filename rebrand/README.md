@@ -72,7 +72,13 @@ Details, the reasons and what is verified: [client/INTEGRATION.md](../client/INT
    `hbb_common` compiles with it; the app has not been built with it yet.
 4. Two debug prints no longer print a session window's arguments (they carry the password).
 5. The Flutter app version (bundle and file version) is 2.0.0; `Cargo.toml` keeps 1.5.5, which is
-   what peers see.
+   what peers see. `APP_VERSION` in `rebrand_client.py` is the one place to change it (the run
+   stops if the overlay's `kMacPoolAppVersion` says something else).
+6. Windows: the shipped exe is the installer under any file name; the install page links
+   MacPool's terms and privacy policy and offers no printer; "Apps & features" shows 2.0.0; a
+   controller-only install sets no machine-wide Ctrl+Alt+Del policy and shows no tray icon.
+   Not compiled or run yet (the Rust edits are in `src/platform/windows.rs`, `src/lang/cn.rs`
+   and the packer `libs/portable`).
 
 ## Upstream addresses still in the program
 

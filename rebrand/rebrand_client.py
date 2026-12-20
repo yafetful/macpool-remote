@@ -23,24 +23,46 @@ What it does (details and the reasons in client/INTEGRATION.md):
      before upstream shows its dialog, which stays unchanged) and the end of a session's tab
      (_RemotePageState.dispose, not when the tab only moves to another window). The MacPool home
      then says why it could not connect or why it ended (macpool/host/session_report.dart).
+  9. Windows only: the shipped (packed) exe is the installer. It opens the install page whatever
+     its file name; the install page links MacPool's terms and privacy policy and has no printer
+     option; a silent install never installs or probes a printer; the uninstall entry ("Apps &
+     features") shows APP_VERSION; a controller-only install does not set the machine-wide
+     SoftwareSASGeneration policy. Item 5 also hides the tray icon (hide-tray), which the
+     installer would otherwise start once after installing.
 
 Android is not touched by this module.
 
 Status: the Dart edits are applied to a copy of the 1.5.5 tree and pass `flutter analyze --no-pub`
-there (no new issues in the edited files); with the Rust edit (5) libs/hbb_common compiles (cargo check, Rust 1.75, Linux host) and its
-library tests pass, but the app itself has NOT been compiled; nothing here has been run in a real
-build yet.
+there (no new issues in the edited files); with the Rust edit (5) libs/hbb_common compiles (cargo
+check, Rust 1.75, Linux host) and its library tests pass; the packer edit (9) passes `cargo check`
+of libs/portable on Linux (its Windows-only code is not compiled there). The edits to
+src/platform/windows.rs and src/lang/cn.rs (9) and the app itself have NOT been compiled here.
+What has run in real builds is listed in client/INTEGRATION.md; item 9 has not been built or run.
 """
 
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+# The app's own version: Flutter's version (bundle / file version) and, on Windows, the version
+# of the uninstall entry. Must equal kMacPoolAppVersion in client/lib/macpool/host/app_info.dart
+# (checked on every run).
 APP_VERSION = "2.0.0"
 # Flutter build number (macOS CFBundleVersion, the 4th part of the Windows file version). Must be
 # higher than the 1.5.5 builds' 73 for macOS to treat the app as newer.
 APP_BUILD = "74"
 
+# Windows install page: the agreement line (its own English text is the translation key) and the
+# portal's public pages it links to.
+AGREEMENT_TIP = "By installing, you accept the terms of service and the privacy policy."
+PORTAL_TERMS = "https://macpool.io/terms"
+PORTAL_PRIVACY = "https://macpool.io/privacy"
+
 
 def apply(ctx):
     # -- 1. The overlay --
     ctx.copy_tree("client/lib/macpool", "flutter/lib/macpool")
+    _check_dart_version(ctx)
 
     # -- 2. The MacPool home replaces DesktopHomePage in the main window's home tab --
     tab_page = "flutter/lib/desktop/pages/desktop_tab_page.dart"
@@ -119,6 +141,9 @@ def apply(ctx):
         '            ("hide-toolbar-switch-sides", "Y"),\n'
         "            // get_api_server() returns \"\": nothing is ever sent to admin.rustdesk.com.\n"
         '            ("register-device", "N"),\n'
+        "            // No tray icon: it would only offer the service that a controller never runs\n"
+        "            // (the Windows installer starts \"--tray\" once after installing).\n"
+        '            ("hide-tray", "Y"),\n'
         "        ]\n"
         "        .iter()\n"
         "        .map(|(k, v)| (k.to_string(), v.to_string()))\n"
@@ -188,4 +213,182 @@ def apply(ctx):
         "          connected: _ffi.ffiModel.pi.isSet.isTrue);\n"
         "    }\n",
         what="remote page dispose reports the session's end to the MacPool home",
+    )
+
+    if ctx.platform == "windows":
+        _apply_windows_installer(ctx)
+
+
+def _check_dart_version(ctx):
+    """APP_VERSION is the one place to change the app version; the overlay's Dart constant
+    (sent to the portal, tested by the overlay's tests) must say the same."""
+    app_info = HERE.parent / "client/lib/macpool/host/app_info.dart"
+    if f"const kMacPoolAppVersion = '{APP_VERSION}';" not in app_info.read_text("utf-8"):
+        raise ctx.error(
+            f"client/lib/macpool/host/app_info.dart: kMacPoolAppVersion is not {APP_VERSION!r} "
+            "(APP_VERSION in rebrand/rebrand_client.py); change both together"
+        )
+
+
+def _apply_windows_installer(ctx):
+    """9. Windows: the shipped exe is the installer (client/INTEGRATION.md, section 12)."""
+    # -- 9a. The packed exe always opens the install page when started without arguments --
+    # Upstream does that only when the exe's name ends with "install.exe"; browsers rename
+    # downloads ("... (1).exe"), which would turn the installer into a portable run without the
+    # macpoolremote:// links. The installed app, a build folder and the install page's "Run
+    # without install" start the inner MacPoolRemote.exe directly, never this packer.
+    ctx.replace(
+        "libs/portable/src/main.rs",
+        '    let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");\n',
+        "    // MacPool Remote: this packed exe is the installer whatever the browser named the\n"
+        "    // download. The installed app and a build folder start the inner exe directly, never\n"
+        "    // this packer; arguments such as --silent-install are passed through as before.\n"
+        "    let click_setup = args.is_empty();\n",
+        what="packed exe opens the install page under any file name",
+    )
+
+    # -- 9b. Install page: MacPool's terms and privacy policy; no printer option --
+    page = "flutter/lib/desktop/pages/install_page.dart"
+    ctx.replace(
+        page,
+        "    printer.value = installOptions['PRINTER'] == '1';\n",
+        "    // MacPool Remote: a controller-only client installs no printer; the option stays off\n"
+        "    // (and is not probed) whatever an earlier installation saved.\n",
+        what="install page: printer option stays off",
+    )
+    ctx.replace(
+        page,
+        "              Option(printer, label: 'Install {$appName} Printer'),\n",
+        "              // MacPool Remote: no \"Install ... Printer\" option (controller only).\n",
+        what="install page: no printer option",
+    )
+    ctx.replace(
+        page,
+        "                          Text(translate('agreement_tip'))\n"
+        "                              .marginOnly(bottom: em),\n"
+        "                          InkWell(\n"
+        "                            hoverColor: Colors.transparent,\n"
+        "                            onTap: () => launchUrlString(\n"
+        "                                'https://rustdesk.com/privacy.html'),\n"
+        "                            child: Tooltip(\n"
+        "                              message: 'https://rustdesk.com/privacy.html',\n"
+        "                              child: Row(children: [\n"
+        "                                Icon(Icons.launch_outlined, size: 16)\n"
+        "                                    .marginOnly(right: 5),\n"
+        "                                Text(\n"
+        "                                  translate('End-user license agreement'),\n"
+        "                                  style: const TextStyle(\n"
+        "                                      decoration: TextDecoration.underline),\n"
+        "                                )\n"
+        "                              ]),\n"
+        "                            ),\n"
+        "                          ),\n",
+        "                          // MacPool Remote: MacPool's terms of service and privacy policy\n"
+        "                          // (public portal pages) instead of RustDesk's page. English is the\n"
+        "                          // key itself; src/lang/cn.rs has the Chinese.\n"
+        f"                          Text(translate('{AGREEMENT_TIP}'))\n"
+        "                              .marginOnly(bottom: em),\n"
+        "                          Row(children: [\n"
+        "                            for (final link in const {\n"
+        f"                              'Terms of service': '{PORTAL_TERMS}',\n"
+        f"                              'Privacy policy': '{PORTAL_PRIVACY}',\n"
+        "                            }.entries)\n"
+        "                              InkWell(\n"
+        "                                hoverColor: Colors.transparent,\n"
+        "                                onTap: () => launchUrlString(link.value),\n"
+        "                                child: Tooltip(\n"
+        "                                  message: link.value,\n"
+        "                                  child: Row(children: [\n"
+        "                                    Icon(Icons.launch_outlined, size: 16)\n"
+        "                                        .marginOnly(right: 5),\n"
+        "                                    Text(\n"
+        "                                      translate(link.key),\n"
+        "                                      style: const TextStyle(\n"
+        "                                          decoration: TextDecoration.underline),\n"
+        "                                    )\n"
+        "                                  ]),\n"
+        "                                ),\n"
+        "                              ).marginOnly(right: 2 * em),\n"
+        "                          ]),\n",
+        what="install page: MacPool's terms and privacy links",
+    )
+    ctx.insert_after(
+        "src/lang/cn.rs",
+        '        ("End-user license agreement", "用户协议"),\n',
+        "        // MacPool Remote: the install page's agreement line and its links.\n"
+        f'        ("{AGREEMENT_TIP}", "开始安装即表示接受服务条款和隐私政策。"),\n'
+        '        ("Terms of service", "服务条款"),\n'
+        '        ("Privacy policy", "隐私政策"),\n',
+        what="Chinese for the install page's agreement line",
+    )
+
+    win = "src/platform/windows.rs"
+    # -- 9c. Silent install: no printer, and no printer probe, for a controller-only client --
+    ctx.replace(
+        win,
+        "    if !is_win_10_or_greater() {\n"
+        '        return "desktopicon startmenu";\n'
+        "    }\n",
+        "    // MacPool Remote: a controller-only client installs no printer (and does not probe for\n"
+        "    // one), whatever printer=1 or an earlier installation says.\n"
+        "    if !is_win_10_or_greater() || config::is_outgoing_only() {\n"
+        '        return "desktopicon startmenu";\n'
+        "    }\n",
+        what="silent install: no printer when outgoing only",
+    )
+
+    # -- 9d. "Apps & features" shows the app's version; crate::VERSION stays RustDesk's --
+    ctx.insert_after(
+        win,
+        'pub const REG_NAME_INSTALL_PRINTER: &str = "PRINTER";\n',
+        "// MacPool Remote: the product version written to the uninstall entry (\"Apps & features\").\n"
+        "// crate::VERSION stays RustDesk's: peers see it, and BuildDate (not a version) is what\n"
+        "// upstream compares with an installed copy.\n"
+        f'const MACPOOL_APP_VERSION: &str = "{APP_VERSION}";\n',
+        what="uninstall entry version constant",
+    )
+    ctx.replace(
+        win,
+        "        exe = exe.replace(&_path, &path);\n"
+        "    }\n"
+        '    let mut version_major = "0";\n'
+        '    let mut version_minor = "0";\n'
+        '    let mut version_build = "0";\n'
+        '    let versions: Vec<&str> = crate::VERSION.split(".").collect();\n',
+        "        exe = exe.replace(&_path, &path);\n"
+        "    }\n"
+        '    let mut version_major = "0";\n'
+        '    let mut version_minor = "0";\n'
+        '    let mut version_build = "0";\n'
+        "    // MacPool Remote: VersionMajor/Minor/Build of the uninstall entry, from the app's version\n"
+        '    let versions: Vec<&str> = MACPOOL_APP_VERSION.split(".").collect();\n',
+        what="install_me: VersionMajor/Minor/Build from the app version",
+    )
+    ctx.replace(
+        win,
+        '        version = crate::VERSION.replace("-", "."),\n',
+        "        // MacPool Remote: DisplayVersion and Version of the uninstall entry\n"
+        "        version = MACPOOL_APP_VERSION,\n",
+        what="install_me: DisplayVersion/Version from the app version",
+    )
+
+    # -- 9e. No machine-wide Ctrl+Alt+Del policy for a controller-only client --
+    ctx.replace(
+        win,
+        "    {create_service}\n"
+        "    reg add HKEY_LOCAL_MACHINE\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies"
+        "\\\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1\n"
+        '    ", create_service=get_create_service(&exe))\n',
+        "    {create_service}\n"
+        "    {software_sas}\n"
+        '    ", create_service=get_create_service(&exe),\n'
+        "    // MacPool Remote: only a service that is controlled sends Ctrl+Alt+Del; a controller-only\n"
+        "    // client leaves this machine-wide policy alone.\n"
+        "    software_sas = if config::is_outgoing_only() {\n"
+        '        ""\n'
+        "    } else {\n"
+        '        "reg add HKEY_LOCAL_MACHINE\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Policies'
+        '\\\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1"\n'
+        "    })\n",
+        what="after-install: no SoftwareSASGeneration when outgoing only",
     )
